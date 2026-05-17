@@ -4,6 +4,7 @@ from app.config import settings
 from app.routers import (
     calendar,
     completion_log,
+    daily_plans,
     events,
     foods,
     meal_templates,
@@ -20,6 +21,7 @@ app.include_router(completion_log.router)
 app.include_router(calendar.router)
 app.include_router(foods.router)
 app.include_router(meal_templates.router)
+app.include_router(daily_plans.router)
 
 
 @app.get("/health")

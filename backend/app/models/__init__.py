@@ -1,3 +1,4 @@
+from app.models.daily_meal_plan import DailyMealItem, DailyMealPlan
 from app.models.event import Event, event_tags
 from app.models.food import Food
 from app.models.meal_template import MealTemplate, MealTemplateItem
@@ -16,4 +17,6 @@ __all__ = [
     "Food",
     "MealTemplate",
     "MealTemplateItem",
+    "DailyMealPlan",
+    "DailyMealItem",
 ]

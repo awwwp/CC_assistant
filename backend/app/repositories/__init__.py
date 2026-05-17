@@ -1,3 +1,8 @@
+from app.repositories.daily_plan import (
+    DailyMealPlanRepository,
+    PlanDateConflictError,
+    TemplateMissingError,
+)
 from app.repositories.event import EventRepository, TagsNotFoundError
 from app.repositories.food import FoodRepository
 from app.repositories.meal_template import (
@@ -31,4 +36,7 @@ __all__ = [
     "FoodRepository",
     "MealTemplateRepository",
     "FoodNotFoundError",
+    "DailyMealPlanRepository",
+    "PlanDateConflictError",
+    "TemplateMissingError",
 ]

@@ -5,6 +5,16 @@ from app.schemas.calendar import (
     EventCalendarItem,
     TaskCalendarItem,
 )
+from app.schemas.daily_plan import (
+    ConsumeRequest,
+    DailyMealItemCreate,
+    DailyMealItemRead,
+    DailyPlanCreate,
+    DailyPlanRead,
+    DailyPlanUpdate,
+    GenerateRequest,
+    PlanSource,
+)
 from app.schemas.event import EventCreate, EventRead, EventUpdate
 from app.schemas.food import FoodCreate, FoodRead, FoodUpdate
 from app.schemas.meal_template import (
@@ -56,4 +66,12 @@ __all__ = [
     "MealTemplateRead",
     "MealTemplateItemCreate",
     "MealTemplateItemRead",
+    "DailyPlanCreate",
+    "DailyPlanUpdate",
+    "DailyPlanRead",
+    "DailyMealItemCreate",
+    "DailyMealItemRead",
+    "PlanSource",
+    "GenerateRequest",
+    "ConsumeRequest",
 ]

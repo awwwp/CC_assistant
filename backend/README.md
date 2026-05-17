@@ -33,7 +33,9 @@ backend/
 - ✅ Slice 3：`recurrence_rules` + `task_instances` + `task_completion_log`（周期任务 / 打卡 / 日记）
 - ✅ Slice 4：`/api/calendar` 日历渲染（RRULE 展开 + 合并 events）
 - ✅ Slice 5：`food_items` + `meal_templates` + `meal_template_items`（食物库 + 餐单模板）
-- ⬜ Slice 6：daily_meal_plans + day_type 推断 + 自动生成
+- ✅ Slice 6：`daily_meal_plans` + `daily_meal_items` + day_type 推断 + 自动生成
+
+**V1 后端功能完整 🎉**——10 张表全部上线，所有核心 endpoint 通了。剩余的是测试、Docker 化、部署等工程化工作。
 
 ## 首次环境搭建（Anaconda + pip）
 
@@ -279,6 +281,46 @@ uvicorn app.main:app --reload
 
 8. 引用不存在/已软删的 `food_id` → **400** + `Food IDs not found or deleted: [...]`
 9. 同时多个 items 用同一个 `meal_slot` 是允许的（早餐可以两样东西）
+
+**Daily plans + auto-generate（slice 6）**
+
+前置：至少一个 `meal_template`（slice 5），且有些周期任务带 `category='exercise'` 或 `'work'`（slice 3）以便 day_type 推断有信号。
+
+1. `POST /api/daily-plans/generate?date=2026-06-12`，body 可省略或：
+
+   ```json
+   { "force": false, "template_id": null, "day_type_override": null }
+   ```
+
+   - 服务会查 2026-06-12 这天的周期任务 → 看每条规则的 `category` → 推断 day_type（work / training / rest / compound）
+   - 找一个匹配该 day_type 的活跃 `meal_template`（取最新 created_at）
+   - 复制模板的 items 成 `daily_meal_items`，`source` 标记为 `auto_from_template`
+   - **找不到模板** → 400 `No active meal template found for day_type='...'`
+   - **该日期已有 plan** → 409；要覆盖请传 `{"force": true}`
+
+2. `GET /api/daily-plans/2026-06-12` → 返回该日 plan，含完整 items 和内嵌 food 信息
+
+3. `PATCH /api/daily-plans/2026-06-12`：
+   - 改 `notes` / `day_type` → 原地更新；如果原 source 是 `auto_from_template`，会自动变 `edited`
+   - 改 `items`（整体替换） → 同上；⚠️ 整体替换会**丢失** is_consumed 状态
+   - 字段不传 → 不动
+
+4. `POST /api/daily-plans/2026-06-12/items/{item_id}/consume`：
+   - body 省略 或 `{"consumed": true}` → 标记已吃，`consumed_at = now()`
+   - `{"consumed": false}` → 取消标记，`consumed_at = null`
+   - 这是个自由切换的开关，**不像 task 打卡是终态**——吃饭这事儿没有那么仪式感，允许撤销
+
+5. `POST /api/daily-plans/generate?date=...` 带 `{"template_id": 3}` → 跳过推断，直接用 3 号模板
+
+6. `POST /api/daily-plans/generate?date=...` 带 `{"day_type_override": "training"}` → 强制 day_type，但仍用 day_type 找模板
+
+7. `POST /api/daily-plans`（手动创建，不走 generate） → `source` 直接是 `manual`，PATCH 后保持 `manual`（不会变 edited）
+
+8. `DELETE /api/daily-plans/2026-06-12` → 硬删除（plan 是派生的，可重新 generate）
+
+9. `GET /api/daily-plans?start=2026-06-01&end=2026-06-30` → 列出某月所有已存在的 plan
+
+注意 day_type 推断**只看周期任务的 category**，不看 events——events 没有 category 字段。如果某天主要由 events 定义性质（例如一次性的运动会），用 `day_type_override` 显式指定。
 
 ## 数据库管理
 
