@@ -32,7 +32,7 @@ backend/
 - ✅ Slice 2：`events` + `event_tags`（一次性事件 + 多标签）
 - ✅ Slice 3：`recurrence_rules` + `task_instances` + `task_completion_log`（周期任务 / 打卡 / 日记）
 - ✅ Slice 4：`/api/calendar` 日历渲染（RRULE 展开 + 合并 events）
-- ⬜ Slice 5：food_items + meal_templates
+- ✅ Slice 5：`food_items` + `meal_templates` + `meal_template_items`（食物库 + 餐单模板）
 - ⬜ Slice 6：daily_meal_plans + day_type 推断 + 自动生成
 
 ## 首次环境搭建（Anaconda + pip）
@@ -225,6 +225,60 @@ uvicorn app.main:app --reload
    - 软删除规则 → 当前以前的日期保留待办格，未来的格子消失
 
 注意「过去不变」的体现：即使你修改/软删了规则，过去日期的 `/api/calendar` 输出**不会变化**（因为旧版本规则的 `dtend` 截断保留了过去的展开能力）。
+
+**Foods + Meal templates（slice 5）**
+
+食物库 + 餐单模板。slice 6 会基于此自动生成「每日饮食」。
+
+1. `POST /api/foods` 新建食物：
+
+   ```json
+   {
+     "name": "燕麦片",
+     "category": "grain",
+     "serving_size": 50,
+     "serving_unit": "g",
+     "calories": 190,
+     "protein_g": 6.5,
+     "carb_g": 33,
+     "fat_g": 3.5,
+     "fiber_g": 5,
+     "gi_value": 55,
+     "notes": "慢碳，富含 β-葡聚糖"
+   }
+   ```
+
+2. `GET /api/foods` 列出所有未软删的食物
+3. `GET /api/foods?include_inactive=false` 还能进一步过滤掉 `is_active=False` 的（停用但未删的食物）
+4. `PATCH /api/foods/{id}` 改任何字段；`DELETE` 软删除
+
+5. `POST /api/meal-templates` 新建餐单（含 items）：
+
+   ```json
+   {
+     "name": "工作日标准餐单",
+     "day_type": "work",
+     "description": "慢碳为主，避免午后困倦",
+     "items": [
+       { "meal_slot": "breakfast", "food_id": 1, "quantity": 1, "sort_order": 0 },
+       { "meal_slot": "breakfast", "food_id": 2, "quantity": 1, "sort_order": 1 },
+       { "meal_slot": "lunch",     "food_id": 3, "quantity": 1.5, "sort_order": 0 }
+     ]
+   }
+   ```
+
+   `day_type` 必须是 `work` / `training` / `rest` / `compound` 之一；`meal_slot` 必须是 `breakfast` / `lunch` / `dinner` / `snack` / `pre_workout` / `post_workout`。
+
+6. `GET /api/meal-templates` 列表，items 内嵌完整 Food 信息
+
+7. `PATCH /api/meal-templates/{id}` 改字段；**`items` 的语义**：
+   - 字段不传 → items 不动
+   - 传 `[]` → 清空所有 items
+   - 传新数组 → **整体替换**（旧 items 全删，新 items 写入）
+   这跟 events 的 `tag_ids` 行为一致
+
+8. 引用不存在/已软删的 `food_id` → **400** + `Food IDs not found or deleted: [...]`
+9. 同时多个 items 用同一个 `meal_slot` 是允许的（早餐可以两样东西）
 
 ## 数据库管理
 

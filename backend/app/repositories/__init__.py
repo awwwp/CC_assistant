@@ -1,4 +1,9 @@
 from app.repositories.event import EventRepository, TagsNotFoundError
+from app.repositories.food import FoodRepository
+from app.repositories.meal_template import (
+    FoodNotFoundError,
+    MealTemplateRepository,
+)
 from app.repositories.recurrence import (
     AlreadyCheckedInError,
     InvalidRuleModificationError,
@@ -23,4 +28,7 @@ __all__ = [
     "AlreadyCheckedInError",
     "WithdrawnInstanceError",
     "NotCheckedInError",
+    "FoodRepository",
+    "MealTemplateRepository",
+    "FoodNotFoundError",
 ]

@@ -1,4 +1,6 @@
 from app.models.event import Event, event_tags
+from app.models.food import Food
+from app.models.meal_template import MealTemplate, MealTemplateItem
 from app.models.recurrence_rule import RecurrenceRule
 from app.models.tag import Tag
 from app.models.task_completion_log import TaskCompletionLog
@@ -11,4 +13,7 @@ __all__ = [
     "RecurrenceRule",
     "TaskInstance",
     "TaskCompletionLog",
+    "Food",
+    "MealTemplate",
+    "MealTemplateItem",
 ]

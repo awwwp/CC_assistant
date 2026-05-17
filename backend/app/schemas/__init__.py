@@ -6,6 +6,16 @@ from app.schemas.calendar import (
     TaskCalendarItem,
 )
 from app.schemas.event import EventCreate, EventRead, EventUpdate
+from app.schemas.food import FoodCreate, FoodRead, FoodUpdate
+from app.schemas.meal_template import (
+    DayType,
+    MealSlot,
+    MealTemplateCreate,
+    MealTemplateItemCreate,
+    MealTemplateItemRead,
+    MealTemplateRead,
+    MealTemplateUpdate,
+)
 from app.schemas.recurrence import (
     CheckinRequest,
     CompletionLogRead,
@@ -36,4 +46,14 @@ __all__ = [
     "CalendarTaskStatus",
     "EventCalendarItem",
     "TaskCalendarItem",
+    "FoodCreate",
+    "FoodRead",
+    "FoodUpdate",
+    "DayType",
+    "MealSlot",
+    "MealTemplateCreate",
+    "MealTemplateUpdate",
+    "MealTemplateRead",
+    "MealTemplateItemCreate",
+    "MealTemplateItemRead",
 ]
