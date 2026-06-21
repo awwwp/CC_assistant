@@ -37,10 +37,12 @@ B/S 架构，前后端分离。
 - **框架**：Vue 3 + TypeScript
 - **构建**：Vite
 - **状态管理**：Pinia
-- **UI 库**：Element Plus 或 Naive UI（待选定）
-- **日历组件**：FullCalendar 或 vue-cal（待选定）
-- **RRULE 解析**：rrule.js
-- **HTTP**：axios 或 fetch + 自封装
+- **路由**：Vue Router
+- **UI 库**：Naive UI（TS 原生、可摇树、无全局 CSS 污染）
+- **日历组件**：FullCalendar（`@fullcalendar/vue3`，月视图 + 自定义渲染）
+- **RRULE 解析**：rrule.js（前端展示用；权威展开仍在后端）
+- **HTTP**：axios（封装 baseURL + 拦截器）
+- **开发联调**：Vite dev server proxy `/api` → `http://localhost:8000`，避免 CORS
 - **响应式**：必须适配桌面 + 手机竖屏
 
 ### 后端
@@ -460,8 +462,8 @@ SQLite 不支持完整的 CHECK / TRIGGER 表达，以下规则**由应用层保
 
 数据模型已 v1 锁定。剩余开放项：
 
-- [ ] UI 库：Element Plus vs Naive UI（开发界面时选定）
-- [ ] 日历组件：FullCalendar vs vue-cal（移动端体验对比后定）
+- [x] UI 库：**Naive UI**（2026-06-21 定，TS 原生、可摇树）
+- [x] 日历组件：**FullCalendar**（2026-06-21 定，`@fullcalendar/vue3`）
 - [ ] 复合日（compound）的餐单设计粒度
 - [ ] SQLite 文件备份策略具体方案
 - [ ] 复合日的预警阈值 / 提示语设计
