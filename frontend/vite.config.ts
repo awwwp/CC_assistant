@@ -16,8 +16,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": { target: "http://localhost:8000", changeOrigin: true },
-      "/health": { target: "http://localhost:8000", changeOrigin: true },
+      // Use 127.0.0.1 (not "localhost"): on Windows + Node 17+, "localhost"
+      // can resolve to IPv6 ::1 first, but uvicorn binds IPv4 127.0.0.1 by
+      // default — the mismatch makes the proxy fail with a 500.
+      "/api": { target: "http://127.0.0.1:8000", changeOrigin: true },
+      "/health": { target: "http://127.0.0.1:8000", changeOrigin: true },
     },
   },
 });
