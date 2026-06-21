@@ -16,6 +16,8 @@ defineEmits<{
   "create-event": [];
   "edit-event": [item: EventCalendarItem];
   "delete-event": [id: number];
+  checkin: [ruleId: number, date: string];
+  undo: [ruleId: number, date: string];
 }>();
 
 function isEvent(it: CalendarItem): it is EventCalendarItem {
@@ -114,6 +116,24 @@ const STATUS_TEXT: Record<TaskCalendarItem["status"], string> = {
                   <p v-if="isTask(it) && it.notes" class="item__desc">
                     {{ it.notes }}
                   </p>
+
+                  <div v-if="isTask(it)" class="item__actions">
+                    <button
+                      v-if="it.status === 'pending'"
+                      class="btn btn--primary btn--sm"
+                      @click="$emit('checkin', it.rule_id, it.occurrence_date)"
+                    >
+                      打卡完成
+                    </button>
+                    <button
+                      v-else-if="it.status === 'completed'"
+                      class="btn btn--ghost btn--sm"
+                      @click="$emit('undo', it.rule_id, it.occurrence_date)"
+                    >
+                      撤销打卡
+                    </button>
+                    <span v-else class="item__sub">已撤销（不可恢复）</span>
+                  </div>
 
                   <div v-if="isEvent(it)" class="item__actions">
                     <button

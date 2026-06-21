@@ -14,6 +14,7 @@ import type { DateClickArg } from "@fullcalendar/interaction";
 
 import { getCalendar } from "@/api/calendar";
 import { deleteEvent } from "@/api/events";
+import { checkinTask, undoTask } from "@/api/rules";
 import type { CalendarItem, EventCalendarItem } from "@/types/calendar";
 import DayDetailDrawer from "@/components/DayDetailDrawer.vue";
 import EventFormModal from "@/components/EventFormModal.vue";
@@ -121,6 +122,25 @@ async function onDeleteEvent(id: number) {
   }
 }
 
+// ---- task check-in / undo ----
+async function onCheckin(ruleId: number, date: string) {
+  try {
+    await checkinTask(ruleId, date);
+    reload();
+  } catch (e) {
+    alert(e instanceof Error ? e.message : String(e));
+  }
+}
+async function onUndo(ruleId: number, date: string) {
+  if (!confirm("撤销打卡？此操作不可恢复（撤销后无法再打卡这一天）。")) return;
+  try {
+    await undoTask(ruleId, date);
+    reload();
+  } catch (e) {
+    alert(e instanceof Error ? e.message : String(e));
+  }
+}
+
 const calendarOptions = computed<CalendarOptions>(() => ({
   plugins: [dayGridPlugin, interactionPlugin],
   initialView: "dayGridMonth",
@@ -195,6 +215,8 @@ function evTime(arg: unknown): string {
       @create-event="onCreateEvent"
       @edit-event="onEditEvent"
       @delete-event="onDeleteEvent"
+      @checkin="onCheckin"
+      @undo="onUndo"
     />
 
     <EventFormModal
