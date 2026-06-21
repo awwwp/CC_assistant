@@ -17,7 +17,7 @@ like the calendar).
 ## 当前进度
 
 - ✅ FE1：脚手架 + API client + `/health` 连通性检查 + 基础布局
-- ⬜ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`）
+- ✅ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`，点某天弹详情抽屉）
 - ⬜ FE3：标签 + 一次性事件
 - ⬜ FE4：周期任务 + 打卡
 - ⬜ FE5：食物库 + 餐单模板
@@ -39,6 +39,8 @@ node -v   # 确认有版本号
 cd frontend
 npm install
 ```
+
+> 后续某些切片会新增依赖（如 FE2 引入了 FullCalendar）。拉到新代码后若启动报 `Failed to resolve import`，再跑一次 `npm install` 即可。
 
 ## 开发
 

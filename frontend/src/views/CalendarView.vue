@@ -1,0 +1,242 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef } from "vue";
+import FullCalendar from "@fullcalendar/vue3";
+import dayGridPlugin from "@fullcalendar/daygrid";
+import interactionPlugin from "@fullcalendar/interaction";
+import zhCnLocale from "@fullcalendar/core/locales/zh-cn";
+import type {
+  CalendarOptions,
+  DatesSetArg,
+  EventClickArg,
+  EventInput,
+} from "@fullcalendar/core";
+import type { DateClickArg } from "@fullcalendar/interaction";
+
+import { getCalendar } from "@/api/calendar";
+import type { CalendarItem } from "@/types/calendar";
+import DayDetailDrawer from "@/components/DayDetailDrawer.vue";
+
+const daysData = ref<Record<string, CalendarItem[]>>({});
+const events = shallowRef<EventInput[]>([]);
+const loading = ref(false);
+const errorMsg = ref("");
+
+const drawerOpen = ref(false);
+const selectedDate = ref("");
+const selectedItems = computed<CalendarItem[]>(
+  () => daysData.value[selectedDate.value] ?? [],
+);
+
+function toEvents(days: Record<string, CalendarItem[]>): EventInput[] {
+  const out: EventInput[] = [];
+  for (const [, items] of Object.entries(days)) {
+    for (const it of items) {
+      if (it.type === "event") {
+        out.push({
+          id: `event-${it.id}`,
+          title: it.title,
+          start: it.start_at,
+          end: it.end_at ?? undefined,
+          allDay: it.is_all_day,
+          backgroundColor: it.tags[0]?.color ?? "#4f8cff",
+          borderColor: "transparent",
+          extendedProps: { item: it },
+        });
+      } else {
+        out.push({
+          id: `task-${it.rule_id}-${it.occurrence_date}`,
+          title: it.title,
+          start: it.occurrence_date,
+          allDay: !it.time_of_day,
+          backgroundColor: it.tag?.color ?? "#3a3f4b",
+          borderColor: "transparent",
+          extendedProps: { item: it },
+        });
+      }
+    }
+  }
+  return out;
+}
+
+async function loadRange(start: string, end: string) {
+  loading.value = true;
+  errorMsg.value = "";
+  try {
+    const resp = await getCalendar(start, end);
+    daysData.value = resp.days;
+    events.value = toEvents(resp.days);
+  } catch (e) {
+    errorMsg.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    loading.value = false;
+  }
+}
+
+function onDatesSet(arg: DatesSetArg) {
+  loadRange(arg.startStr.slice(0, 10), arg.endStr.slice(0, 10));
+}
+function onDateClick(arg: DateClickArg) {
+  selectedDate.value = arg.dateStr;
+  drawerOpen.value = true;
+}
+function onEventClick(arg: EventClickArg) {
+  selectedDate.value = arg.event.startStr.slice(0, 10);
+  drawerOpen.value = true;
+}
+
+const calendarOptions = computed<CalendarOptions>(() => ({
+  plugins: [dayGridPlugin, interactionPlugin],
+  initialView: "dayGridMonth",
+  height: "auto",
+  firstDay: 1,
+  locale: zhCnLocale,
+  headerToolbar: { left: "prev,next today", center: "title", right: "" },
+  events: events.value,
+  datesSet: onDatesSet,
+  dateClick: onDateClick,
+  eventClick: onEventClick,
+  dayMaxEvents: 4,
+  fixedWeekCount: false,
+}));
+
+// FullCalendar's slot arg is loosely typed across versions; read our payload
+// through a small helper rather than fighting the wrapper's generics.
+function evItem(arg: unknown): CalendarItem {
+  return (arg as { event: { extendedProps: { item: CalendarItem } } }).event
+    .extendedProps.item;
+}
+function evDone(arg: unknown): boolean {
+  const it = evItem(arg);
+  return it.type === "task" && it.status === "completed";
+}
+function evWithdrawn(arg: unknown): boolean {
+  const it = evItem(arg);
+  return it.type === "task" && it.status === "withdrawn";
+}
+function evTitle(arg: unknown): string {
+  return (arg as { event: { title: string } }).event.title;
+}
+</script>
+
+<template>
+  <div class="calendar-page">
+    <div class="calendar-head">
+      <h1 class="calendar-h1">日历</h1>
+      <span v-if="loading" class="calendar-loading">加载中…</span>
+    </div>
+
+    <div v-if="errorMsg" class="error-banner">加载失败：{{ errorMsg }}</div>
+
+    <div class="calendar-wrap">
+      <FullCalendar :options="calendarOptions">
+        <template #eventContent="arg">
+          <div
+            class="ev"
+            :class="{ 'ev--done': evDone(arg), 'ev--withdrawn': evWithdrawn(arg) }"
+          >
+            <span class="ev__title">{{ evTitle(arg) }}</span>
+            <span v-if="evDone(arg)" class="ev__check">✓</span>
+          </div>
+        </template>
+      </FullCalendar>
+    </div>
+
+    <DayDetailDrawer
+      :open="drawerOpen"
+      :date="selectedDate"
+      :items="selectedItems"
+      @close="drawerOpen = false"
+    />
+  </div>
+</template>
+
+<style scoped>
+.calendar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.calendar-h1 {
+  font-size: 22px;
+  font-weight: 700;
+}
+.calendar-loading {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+.error-banner {
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-danger);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  font-size: 14px;
+}
+
+/* custom event chip */
+.ev {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.ev__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.ev__check {
+  font-weight: 700;
+}
+.ev--done {
+  opacity: 0.7;
+}
+.ev--withdrawn .ev__title {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+/* dark-theme FullCalendar via CSS variables */
+.calendar-wrap :deep(.fc) {
+  --fc-border-color: var(--color-border);
+  --fc-page-bg-color: var(--color-bg);
+  --fc-neutral-bg-color: var(--color-surface);
+  --fc-today-bg-color: rgba(79, 140, 255, 0.1);
+  --fc-button-text-color: var(--color-text);
+  --fc-button-bg-color: var(--color-surface-2);
+  --fc-button-border-color: var(--color-border);
+  --fc-button-hover-bg-color: var(--color-surface);
+  --fc-button-hover-border-color: var(--color-border);
+  --fc-button-active-bg-color: var(--color-primary);
+  --fc-button-active-border-color: var(--color-primary);
+  color: var(--color-text);
+}
+.calendar-wrap :deep(.fc .fc-col-header-cell-cushion),
+.calendar-wrap :deep(.fc .fc-daygrid-day-number) {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.calendar-wrap :deep(.fc .fc-toolbar-title) {
+  font-size: 18px;
+}
+.calendar-wrap :deep(.fc .fc-button) {
+  text-transform: none;
+  box-shadow: none;
+}
+.calendar-wrap :deep(.fc .fc-daygrid-event) {
+  border-radius: var(--radius-sm);
+  padding: 1px 0;
+}
+
+@media (max-width: 600px) {
+  .calendar-wrap :deep(.fc .fc-toolbar) {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+}
+</style>

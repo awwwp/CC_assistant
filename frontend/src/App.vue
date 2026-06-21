@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// App shell: a slim header + routed content area. Nav links are added as
-// each feature view lands (FE2+). Kept deliberately custom — no UI kit.
+// App shell: slim header with nav + routed content area. Nav links grow as
+// each feature view lands. Kept deliberately custom — no UI kit.
+const navLinks = [{ to: "/", label: "日历" }];
 </script>
 
 <template>
@@ -8,6 +9,16 @@
     <header class="app-header">
       <div class="app-header__inner">
         <span class="app-brand">日程 + 饮食助手</span>
+        <nav class="app-nav">
+          <RouterLink
+            v-for="link in navLinks"
+            :key="link.to"
+            :to="link.to"
+            class="app-nav__link"
+          >
+            {{ link.label }}
+          </RouterLink>
+        </nav>
       </div>
     </header>
     <main class="app-main">
@@ -39,12 +50,32 @@
   padding: 0 var(--space-4);
   display: flex;
   align-items: center;
+  gap: var(--space-6);
 }
 
 .app-brand {
   font-weight: 600;
   font-size: 16px;
   letter-spacing: 0.3px;
+}
+
+.app-nav {
+  display: flex;
+  gap: var(--space-2);
+}
+.app-nav__link {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+.app-nav__link:hover {
+  color: var(--color-text);
+  background: var(--color-surface-2);
+}
+.app-nav__link.router-link-active {
+  color: var(--color-text);
+  background: var(--color-surface-2);
 }
 
 .app-main {
