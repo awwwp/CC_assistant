@@ -97,6 +97,9 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   eventClick: onEventClick,
   dayMaxEvents: 4,
   fixedWeekCount: false,
+  // Render timed events as filled blocks too (not the default dot+text), so
+  // the tag color shows consistently for every item.
+  eventDisplay: "block",
 }));
 
 // FullCalendar's slot arg is loosely typed across versions; read our payload
@@ -116,6 +119,9 @@ function evWithdrawn(arg: unknown): boolean {
 function evTitle(arg: unknown): string {
   return (arg as { event: { title: string } }).event.title;
 }
+function evTime(arg: unknown): string {
+  return (arg as { timeText?: string }).timeText ?? "";
+}
 </script>
 
 <template>
@@ -134,6 +140,7 @@ function evTitle(arg: unknown): string {
             class="ev"
             :class="{ 'ev--done': evDone(arg), 'ev--withdrawn': evWithdrawn(arg) }"
           >
+            <span v-if="evTime(arg)" class="ev__time">{{ evTime(arg) }}</span>
             <span class="ev__title">{{ evTitle(arg) }}</span>
             <span v-if="evDone(arg)" class="ev__check">✓</span>
           </div>
@@ -189,6 +196,11 @@ function evTitle(arg: unknown): string {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+}
+.ev__time {
+  font-size: 11px;
+  opacity: 0.85;
+  flex-shrink: 0;
 }
 .ev__check {
   font-weight: 700;
