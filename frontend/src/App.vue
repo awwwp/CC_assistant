@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // App shell: slim header with nav + routed content area. Nav links grow as
 // each feature view lands. Kept deliberately custom — no UI kit.
-const navLinks = [{ to: "/", label: "日历" }];
+const navLinks = [
+  { to: "/", label: "日历" },
+  { to: "/tags", label: "标签" },
+];
 </script>
 
 <template>
@@ -73,7 +76,7 @@ const navLinks = [{ to: "/", label: "日历" }];
   color: var(--color-text);
   background: var(--color-surface-2);
 }
-.app-nav__link.router-link-active {
+.app-nav__link.router-link-exact-active {
   color: var(--color-text);
   background: var(--color-surface-2);
 }

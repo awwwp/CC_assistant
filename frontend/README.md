@@ -18,7 +18,7 @@ like the calendar).
 
 - ✅ FE1：脚手架 + API client + `/health` 连通性检查 + 基础布局
 - ✅ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`，点某天弹详情抽屉）
-- ⬜ FE3：标签 + 一次性事件
+- ✅ FE3：标签管理（`/tags`）+ 在日历上新建/编辑/删除一次性事件（备忘录功能）
 - ⬜ FE4：周期任务 + 打卡
 - ⬜ FE5：食物库 + 餐单模板
 - ⬜ FE6：每日饮食 + 自动生成

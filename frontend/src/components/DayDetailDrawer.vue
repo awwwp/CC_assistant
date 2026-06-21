@@ -11,7 +11,12 @@ defineProps<{
   items: CalendarItem[];
 }>();
 
-defineEmits<{ close: [] }>();
+defineEmits<{
+  close: [];
+  "create-event": [];
+  "edit-event": [item: EventCalendarItem];
+  "delete-event": [id: number];
+}>();
 
 function isEvent(it: CalendarItem): it is EventCalendarItem {
   return it.type === "event";
@@ -48,6 +53,15 @@ const STATUS_TEXT: Record<TaskCalendarItem["status"], string> = {
           </header>
 
           <div class="drawer-body">
+            <div class="drawer-actions">
+              <button
+                class="btn btn--primary btn--sm"
+                @click="$emit('create-event')"
+              >
+                + 新建事件
+              </button>
+            </div>
+
             <p v-if="items.length === 0" class="drawer-empty">这一天没有安排</p>
 
             <ul v-else class="item-list">
@@ -100,6 +114,21 @@ const STATUS_TEXT: Record<TaskCalendarItem["status"], string> = {
                   <p v-if="isTask(it) && it.notes" class="item__desc">
                     {{ it.notes }}
                   </p>
+
+                  <div v-if="isEvent(it)" class="item__actions">
+                    <button
+                      class="btn btn--ghost btn--sm"
+                      @click="$emit('edit-event', it)"
+                    >
+                      编辑
+                    </button>
+                    <button
+                      class="btn btn--danger btn--sm"
+                      @click="$emit('delete-event', it.id)"
+                    >
+                      删除
+                    </button>
+                  </div>
                 </div>
               </li>
             </ul>
@@ -161,10 +190,18 @@ const STATUS_TEXT: Record<TaskCalendarItem["status"], string> = {
   overflow-y: auto;
   padding: var(--space-4);
 }
+.drawer-actions {
+  margin-bottom: var(--space-4);
+}
 .drawer-empty {
   color: var(--color-text-muted);
   text-align: center;
   padding: var(--space-6) 0;
+}
+.item__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .item-list {

@@ -6,6 +6,7 @@ import router from "./router";
 
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/ui.css";
 
 const app = createApp(App);
 app.use(createPinia());

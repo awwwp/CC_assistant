@@ -13,8 +13,10 @@ import type {
 import type { DateClickArg } from "@fullcalendar/interaction";
 
 import { getCalendar } from "@/api/calendar";
-import type { CalendarItem } from "@/types/calendar";
+import { deleteEvent } from "@/api/events";
+import type { CalendarItem, EventCalendarItem } from "@/types/calendar";
 import DayDetailDrawer from "@/components/DayDetailDrawer.vue";
+import EventFormModal from "@/components/EventFormModal.vue";
 
 const daysData = ref<Record<string, CalendarItem[]>>({});
 const events = shallowRef<EventInput[]>([]);
@@ -72,8 +74,17 @@ async function loadRange(start: string, end: string) {
   }
 }
 
+// Track the visible range so we can refetch after an event mutation.
+const curStart = ref("");
+const curEnd = ref("");
+
 function onDatesSet(arg: DatesSetArg) {
-  loadRange(arg.startStr.slice(0, 10), arg.endStr.slice(0, 10));
+  curStart.value = arg.startStr.slice(0, 10);
+  curEnd.value = arg.endStr.slice(0, 10);
+  loadRange(curStart.value, curEnd.value);
+}
+function reload() {
+  if (curStart.value && curEnd.value) loadRange(curStart.value, curEnd.value);
 }
 function onDateClick(arg: DateClickArg) {
   selectedDate.value = arg.dateStr;
@@ -82,6 +93,28 @@ function onDateClick(arg: DateClickArg) {
 function onEventClick(arg: EventClickArg) {
   selectedDate.value = arg.event.startStr.slice(0, 10);
   drawerOpen.value = true;
+}
+
+// ---- event create / edit / delete ----
+const formOpen = ref(false);
+const formEditing = ref<EventCalendarItem | null>(null);
+
+function onCreateEvent() {
+  formEditing.value = null;
+  formOpen.value = true;
+}
+function onEditEvent(item: EventCalendarItem) {
+  formEditing.value = item;
+  formOpen.value = true;
+}
+async function onDeleteEvent(id: number) {
+  if (!confirm("删除这个事件？")) return;
+  try {
+    await deleteEvent(id);
+    reload();
+  } catch (e) {
+    alert(e instanceof Error ? e.message : String(e));
+  }
 }
 
 const calendarOptions = computed<CalendarOptions>(() => ({
@@ -153,6 +186,17 @@ function evTime(arg: unknown): string {
       :date="selectedDate"
       :items="selectedItems"
       @close="drawerOpen = false"
+      @create-event="onCreateEvent"
+      @edit-event="onEditEvent"
+      @delete-event="onDeleteEvent"
+    />
+
+    <EventFormModal
+      :open="formOpen"
+      :date="selectedDate"
+      :editing="formEditing"
+      @close="formOpen = false"
+      @saved="reload"
     />
   </div>
 </template>
