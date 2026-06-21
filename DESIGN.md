@@ -38,8 +38,12 @@ B/S 架构，前后端分离。
 - **构建**：Vite
 - **状态管理**：Pinia
 - **路由**：Vue Router
-- **UI 库**：Naive UI（TS 原生、可摇树、无全局 CSS 污染）
-- **日历组件**：FullCalendar（`@fullcalendar/vue3`，月视图 + 自定义渲染）
+- **UI 方式**：**自定义组件优先**。简单组件（按钮 / 输入 / 卡片 / 标签 / 列表 / 抽屉 / Tab 等）用原生 + scoped CSS + 设计 token 自己写，换取定制性、性能、更小包体积。**不引入全量 UI 组件库**。
+- **复杂组件**：仅在「从零做成本高、需精细交互 / 无障碍 / 移动适配」时用现成库：
+  - 日历：FullCalendar（`@fullcalendar/vue3`，月视图 + 自定义渲染）
+  - 日期 / 时间选择：优先原生 `<input type="date|time">`（浏览器 + 移动端体验已足够好）；不够再按需引入聚焦的小库
+- **动画**：anime.js（微交互、过渡）
+- **视觉点缀**：按需参考 / 复制 [vue-bits.dev](https://vue-bits.dev) 的效果组件（如动态背景），非整包依赖
 - **RRULE 解析**：rrule.js（前端展示用；权威展开仍在后端）
 - **HTTP**：axios（封装 baseURL + 拦截器）
 - **开发联调**：Vite dev server proxy `/api` → `http://localhost:8000`，避免 CORS
@@ -462,7 +466,7 @@ SQLite 不支持完整的 CHECK / TRIGGER 表达，以下规则**由应用层保
 
 数据模型已 v1 锁定。剩余开放项：
 
-- [x] UI 库：**Naive UI**（2026-06-21 定，TS 原生、可摇树）
+- [x] UI 方式：**自定义组件优先 + 复杂组件才用库**（2026-06-21 定）。不用全量 UI 库；动画用 anime.js；视觉点缀参考 vue-bits.dev
 - [x] 日历组件：**FullCalendar**（2026-06-21 定，`@fullcalendar/vue3`）
 - [ ] 复合日（compound）的餐单设计粒度
 - [ ] SQLite 文件备份策略具体方案
