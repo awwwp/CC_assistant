@@ -48,7 +48,11 @@ function toEvents(days: Record<string, CalendarItem[]>): EventInput[] {
         out.push({
           id: `task-${it.rule_id}-${it.occurrence_date}`,
           title: it.title,
-          start: it.occurrence_date,
+          // Combine date + time so FullCalendar shows the real time (e.g.
+          // 18:00) instead of defaulting a date-only timed event to 00:00.
+          start: it.time_of_day
+            ? `${it.occurrence_date}T${it.time_of_day}`
+            : it.occurrence_date,
           allDay: !it.time_of_day,
           backgroundColor: it.tag?.color ?? "#3a3f4b",
           borderColor: "transparent",
@@ -133,6 +137,8 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   // Render timed events as filled blocks too (not the default dot+text), so
   // the tag color shows consistently for every item.
   eventDisplay: "block",
+  // 24h HH:mm instead of the locale's terse "18时".
+  eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
 }));
 
 // FullCalendar's slot arg is loosely typed across versions; read our payload
