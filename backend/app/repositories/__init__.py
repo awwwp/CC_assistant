@@ -40,3 +40,5 @@ __all__ = [
     "PlanDateConflictError",
     "TemplateMissingError",
 ]
+
+from app.repositories.settings import SettingsConflictError, SettingsRepository

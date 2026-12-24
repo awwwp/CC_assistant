@@ -9,6 +9,7 @@ from app.routers import (
     foods,
     meal_templates,
     rules,
+    settings as settings_router,
     tags,
 )
 
@@ -22,6 +23,7 @@ app.include_router(calendar.router)
 app.include_router(foods.router)
 app.include_router(meal_templates.router)
 app.include_router(daily_plans.router)
+app.include_router(settings_router.router)
 
 
 @app.get("/health")

@@ -2,7 +2,7 @@
 
 FastAPI + SQLAlchemy + Alembic backend for CC Assistant.
 
-See [../DESIGN.md](../DESIGN.md) for the data model and architectural decisions.
+See [../README.md](../README.md) for current project documents. [../DESIGN.md](../DESIGN.md) retains the v1 data model and architectural decisions.
 
 ## 项目结构
 
@@ -30,12 +30,12 @@ backend/
 
 - ✅ Slice 1：骨架 + `tags` CRUD
 - ✅ Slice 2：`events` + `event_tags`（一次性事件 + 多标签）
-- ✅ Slice 3：`recurrence_rules` + `task_instances` + `task_completion_log`（周期任务 / 打卡 / 日记）
+- ✅ Slice 3：`recurrence_rules` + `task_instances` + `task_completion_log`（周期任务 / 打卡 / 完成日志）
 - ✅ Slice 4：`/api/calendar` 日历渲染（RRULE 展开 + 合并 events）
 - ✅ Slice 5：`food_items` + `meal_templates` + `meal_template_items`（食物库 + 餐单模板）
 - ✅ Slice 6：`daily_meal_plans` + `daily_meal_items` + day_type 推断 + 自动生成
 
-**V1 后端功能完整 🎉**——10 张表全部上线，所有核心 endpoint 通了。剩余的是测试、Docker 化、部署等工程化工作。
+**现有后端基础域已完成**——当前 Alembic `0006` 管理 12 张业务表，核心基础 endpoint 和用户设置 API 已接通。日记、目标周计划和饮食界面仍未实现，后续开发以仓库根目录的需求说明书和开发日志为准。
 
 ## 首次环境搭建（Anaconda + pip）
 
@@ -162,7 +162,7 @@ uvicorn app.main:app --reload
 
 5. 再 undo 一次、或对未打卡的日期 undo → **409 conflict**
 
-6. `GET /api/completion-log?series_id={步骤 1 返回的 series_id}` → 返回那条 5/10 的日记（即使你 undo 了，日记不会删）
+6. `GET /api/completion-log?series_id={步骤 1 返回的 series_id}` → 返回那条 5/10 的打卡历史记录（即使撤销当前打卡，历史记录仍保留）
 
 7. `PATCH /api/rules/{rule_id}`：
    - 只改 `title`（纯外观） → 原地更新

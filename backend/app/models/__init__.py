@@ -6,6 +6,7 @@ from app.models.recurrence_rule import RecurrenceRule
 from app.models.tag import Tag
 from app.models.task_completion_log import TaskCompletionLog
 from app.models.task_instance import TaskInstance
+from app.models.user_settings import UserSettings
 
 __all__ = [
     "Tag",
@@ -19,4 +20,5 @@ __all__ = [
     "MealTemplateItem",
     "DailyMealPlan",
     "DailyMealItem",
+    "UserSettings",
 ]

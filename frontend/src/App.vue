@@ -4,6 +4,7 @@
 const navLinks = [
   { to: "/", label: "日历" },
   { to: "/tags", label: "标签" },
+  { to: "/settings", label: "设置" },
 ];
 </script>
 
@@ -12,7 +13,7 @@ const navLinks = [
     <header class="app-header">
       <div class="app-header__inner">
         <span class="app-brand">日程 + 饮食助手</span>
-        <nav class="app-nav">
+        <nav class="app-nav" aria-label="主导航">
           <RouterLink
             v-for="link in navLinks"
             :key="link.to"
@@ -87,5 +88,19 @@ const navLinks = [
   max-width: var(--content-max);
   margin: 0 auto;
   padding: var(--space-5) var(--space-4);
+}
+
+@media (max-width: 560px) {
+  .app-header__inner {
+    justify-content: space-between;
+    gap: var(--space-1);
+    padding-inline: var(--space-3);
+  }
+  .app-brand { font-size: 14px; }
+  .app-nav { gap: 0; }
+  .app-nav__link {
+    padding: var(--space-3) var(--space-2);
+    white-space: nowrap;
+  }
 }
 </style>

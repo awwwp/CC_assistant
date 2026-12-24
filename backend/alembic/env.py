@@ -4,7 +4,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.config import settings
-from app.db import Base
+from app.db import Base, check_sqlite_integrity, configure_sqlite
 
 # Import models so they register on Base.metadata. New domains added later
 # (events, recurrence_rules, ...) must be re-exported from app.models so
@@ -39,7 +39,9 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+    configure_sqlite(connectable)
     with connectable.connect() as connection:
+        check_sqlite_integrity(connection)
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

@@ -2,9 +2,7 @@
 
 Vue 3 + TypeScript + Vite frontend for CC Assistant.
 
-See [../DESIGN.md](../DESIGN.md) §3 for the stack and the **custom-first UI**
-principle (no full component library; reach for libs only for complex widgets
-like the calendar).
+See [../README.md](../README.md) for current project documents and [../DESIGN.md](../DESIGN.md) §3 for the stack and **custom-first UI** principle.
 
 ## 技术栈
 
@@ -20,10 +18,11 @@ like the calendar).
 - ✅ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`，点某天弹详情抽屉）
 - ✅ FE3：标签管理（`/tags`）+ 在日历上新建/编辑/删除一次性事件（备忘录功能）
 - ✅ FE4：在日历上给周期任务打卡 / 撤销
-- ⬜ FE5：周期计划管理（新建/编辑规则 + 重复规则选择器）
-- ⬜ FE6：食物库 + 餐单模板
-- ⬜ FE7：每日饮食 + 自动生成
-- ⬜ FE8：响应式打磨
+- ✅ FE5：用户设置 `/settings`，按 [需求说明书](../docs/REQUIREMENTS.md) 的 SET-01、SET-02 第一批验收
+- ⬜ 后续：日记、目标任务、周计划和实际投入，按需求编号与验收场景分轮实现
+- ⬜ 后续：饮食界面，接入前先通过餐单保护场景 A-13
+
+复杂周期规则暂缓扩展。每轮范围与进度以 [开发日志](../docs/DEVELOPMENT_LOG.md) 为准，响应式验收随每项功能进行。
 
 ## 环境要求
 

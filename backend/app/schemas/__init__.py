@@ -75,3 +75,5 @@ __all__ = [
     "GenerateRequest",
     "ConsumeRequest",
 ]
+
+from app.schemas.settings import SettingsRead, SettingsUpsert

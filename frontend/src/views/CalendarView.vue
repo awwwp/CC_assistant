@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import FullCalendar from "@fullcalendar/vue3";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -15,6 +15,7 @@ import type { DateClickArg } from "@fullcalendar/interaction";
 import { getCalendar } from "@/api/calendar";
 import { deleteEvent } from "@/api/events";
 import { checkinTask, undoTask } from "@/api/rules";
+import { getSettings, SettingsNotConfiguredError } from "@/api/settings";
 import type { CalendarItem, EventCalendarItem } from "@/types/calendar";
 import DayDetailDrawer from "@/components/DayDetailDrawer.vue";
 import EventFormModal from "@/components/EventFormModal.vue";
@@ -23,6 +24,7 @@ const daysData = ref<Record<string, CalendarItem[]>>({});
 const events = shallowRef<EventInput[]>([]);
 const loading = ref(false);
 const errorMsg = ref("");
+const weekStartsOn = ref<1 | 7>(1);
 
 const drawerOpen = ref(false);
 const selectedDate = ref("");
@@ -85,7 +87,11 @@ const curEnd = ref("");
 
 function onDatesSet(arg: DatesSetArg) {
   curStart.value = arg.startStr.slice(0, 10);
-  curEnd.value = arg.endStr.slice(0, 10);
+  // FullCalendar reports an exclusive end, while the API accepts an
+  // inclusive end date. Convert the boundary before requesting the range.
+  const exclusiveEnd = new Date(`${arg.endStr.slice(0, 10)}T00:00:00Z`);
+  exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() - 1);
+  curEnd.value = exclusiveEnd.toISOString().slice(0, 10);
   loadRange(curStart.value, curEnd.value);
 }
 function reload() {
@@ -145,7 +151,7 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   plugins: [dayGridPlugin, interactionPlugin],
   initialView: "dayGridMonth",
   height: "auto",
-  firstDay: 1,
+  firstDay: weekStartsOn.value === 7 ? 0 : 1,
   locale: zhCnLocale,
   headerToolbar: { left: "prev,next today", center: "title", right: "" },
   events: events.value,
@@ -160,6 +166,17 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   // 24h HH:mm instead of the locale's terse "18时".
   eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
 }));
+
+onMounted(async () => {
+  try {
+    weekStartsOn.value = (await getSettings()).week_starts_on;
+  } catch (error) {
+    // The calendar remains usable before first-time settings are confirmed.
+    if (!(error instanceof SettingsNotConfiguredError)) {
+      // Keep the existing Monday layout when settings cannot be read.
+    }
+  }
+});
 
 // FullCalendar's slot arg is loosely typed across versions; read our payload
 // through a small helper rather than fighting the wrapper's generics.
