@@ -45,8 +45,8 @@ def make_test_directory(prefix: str) -> Path:
     return directory
 
 
-def migrate(path: Path, operation: str, revision: str) -> None:
-    """Run Alembic in a guarded child process on exactly ``path``.
+def run_isolated(path: Path, script: str, *args: str) -> str:
+    """Run a child process on exactly ``path``.
 
     The child validates the resolved URL before importing the database module.
     This prevents a missing or ignored environment variable from ever falling
@@ -59,7 +59,7 @@ def migrate(path: Path, operation: str, revision: str) -> None:
     if test_dir.parent != TEST_ROOT or not test_dir.name.startswith(".test-settings-"):
         raise RuntimeError(f"migration path is outside the isolated test directory: {expected}")
     env["DATABASE_URL"] = f"sqlite:///{expected.as_posix()}"
-    script = """
+    guard = """
 import sys
 from pathlib import Path
 from app.config import settings
@@ -71,22 +71,26 @@ if not settings.database_url.startswith(prefix):
 actual = Path(settings.database_url[len(prefix):]).resolve()
 if actual != expected:
     raise SystemExit(f"migration URL escaped test database: {actual} != {expected}")
+"""
+    return subprocess.run(
+        [sys.executable, "-c", guard + script, str(expected), *args],
+        cwd=TEST_ROOT,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
 
+
+def migrate(path: Path, operation: str, revision: str) -> None:
+    run_isolated(path, """
 from alembic import command
 from alembic.config import Config
 
 config = Config("alembic.ini")
 config.set_main_option("sqlalchemy.url", settings.database_url)
 getattr(command, sys.argv[2])(config, sys.argv[3])
-"""
-    subprocess.run(
-        [sys.executable, "-c", script, str(expected), operation, revision],
-        cwd=Path(__file__).parents[1],
-        env=env,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+""", operation, revision)
 
 
 class SettingsApiTests(unittest.TestCase):
@@ -248,6 +252,18 @@ class SettingsMigrationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             migrate(TEST_ROOT / "wrong-path.sqlite", "upgrade", "head")
 
+    def test_import_and_offline_upgrade_do_not_open_database(self):
+        run_isolated(self.path, "import app.main")
+        self.assertFalse(self.path.exists())
+        sql = run_isolated(self.path, """
+from alembic.config import main
+main(argv=["upgrade", "--sql", "0005:0006"])
+""")
+        self.assertFalse(self.path.exists())
+        self.assertIn("CREATE TABLE user_settings", sql)
+        self.assertIn(") STRICT", sql)
+        self.assertIn("UPDATE alembic_version SET version_num='0006'", sql)
+
     def test_failed_revision_update_also_rolls_back_table_creation(self):
         migrate(self.path, "upgrade", "0005")
         # In this test-only database, simulate a failure after DDL is executed.
@@ -308,13 +324,33 @@ class SettingsMigrationTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT version_num FROM alembic_version").fetchone(), ("0006",))
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM user_settings").fetchone(), (0,))
 
-    def test_orphan_rows_block_upgrade_before_schema_change(self):
-        migrate(self.path, "upgrade", "0005")
+    def insert_orphan(self):
         with closing(sqlite3.connect(self.path)) as conn:
             conn.execute("PRAGMA foreign_keys=OFF")
             with conn:
                 conn.execute("INSERT INTO event_tags (event_id, tag_id) VALUES (999, 999)")
-            self.assert_upgrade_blocked("foreign key")
+
+    def test_orphan_rows_block_application_startup(self):
+        migrate(self.path, "upgrade", "0006")
+        self.insert_orphan()
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            run_isolated(self.path, """
+import asyncio
+from app.main import app
+
+async def start():
+    async with app.router.lifespan_context(app):
+        pass
+
+asyncio.run(start())
+""")
+        self.assertIn("SQLite foreign key violations found", error.exception.stderr)
+
+    def test_orphan_rows_block_upgrade_before_schema_change(self):
+        migrate(self.path, "upgrade", "0005")
+        self.insert_orphan()
+        self.assert_upgrade_blocked("foreign key")
+        with closing(sqlite3.connect(self.path)) as conn:
             self.assertIsNone(conn.execute(
                 "SELECT name FROM sqlite_master WHERE name='user_settings'"
             ).fetchone())

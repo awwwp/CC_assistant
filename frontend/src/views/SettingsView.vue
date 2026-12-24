@@ -256,7 +256,7 @@ onMounted(load);
       <div class="panel" :class="{ conflict }">
         <h2>{{ conflict ? "设置有更新" : "保存预览" }}</h2>
         <p v-if="conflict" class="notice" role="alert">
-          另一台设备已修改设置。本地输入仍在，请对照最新设置后选择保留哪一份。
+          服务器上的设置已更新，可能是上次保存已成功，也可能是其他设备做了修改。本地输入仍在，请核对后选择保留哪一份。
         </p>
         <p v-if="checking" role="status">正在读取最新设置…</p>
         <p v-else-if="conflict && !latest" class="error" role="alert">暂时无法读取最新设置，请检查网络后重试。</p>
