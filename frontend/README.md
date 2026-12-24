@@ -18,7 +18,7 @@ See [../README.md](../README.md) for current project documents and [../DESIGN.md
 - ✅ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`，点某天弹详情抽屉）
 - ✅ FE3：标签管理（`/tags`）+ 在日历上新建/编辑/删除一次性事件（备忘录功能）
 - ✅ FE4：在日历上给周期任务打卡 / 撤销
-- ✅ FE5：用户设置 `/settings`，按 [需求说明书](../docs/REQUIREMENTS.md) 的 SET-01、SET-02 第一批验收
+- ✅ FE5：用户设置 `/settings`，已实现 [SET-01、SET-02](../docs/REQUIREMENTS.md) 第一批的设置保存、冲突处理、月历周首日和“今天”标记。桌面及 360 像素布局待目视验收
 - ⬜ 后续：日记、目标任务、周计划和实际投入，按需求编号与验收场景分轮实现
 - ⬜ 后续：饮食界面，接入前先通过餐单保护场景 A-13
 
@@ -40,17 +40,17 @@ cd frontend
 npm install
 ```
 
-> 后续某些切片会新增依赖（如 FE2 引入了 FullCalendar）。拉到新代码后若启动报 `Failed to resolve import`，再跑一次 `npm install` 即可。
+本轮新增 Vitest、Vue Test Utils 和 jsdom。已有环境拉取变更后也要执行一次 `npm install`，再运行测试。
 
 ## 开发
 
-**前提：后端要先跑起来**（另一个终端，`uvicorn app.main:app --reload`，监听 :8000）。
+另一个终端按[后端指南](../backend/README.md)启动服务，监听 `127.0.0.1:8000`。
 
 ```powershell
-npm run dev
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-打开 http://localhost:5173 ——首页会显示「后端连接正常」（绿点）说明前后端打通了。
+打开[月历](http://127.0.0.1:5173/)或[用户设置](http://127.0.0.1:5173/settings)。可通过[健康检查](http://127.0.0.1:5173/health)确认代理能访问后端。
 
 前端 dev server 把 `/api` 和 `/health` 代理到后端 `:8000`，所以浏览器只跟 :5173 同源通信，开发期无需 CORS。
 
@@ -60,7 +60,10 @@ npm run dev
 npm run build        # 类型检查 + 生产构建到 dist/
 npm run preview      # 本地预览构建产物
 npm run type-check   # 只跑 vue-tsc 类型检查
+npm run test         # 运行日期与表单逻辑测试、设置和月历组件测试
 ```
+
+测试使用模拟请求，无需启动开发服务。组件测试会加载实际的月历控件，在 jsdom 中验证交互和日期，不测量真实屏幕布局。
 
 ## 目录结构
 

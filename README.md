@@ -17,3 +17,23 @@
 ## 当前进度
 
 已有后端日历、标签、一次性事件、周期规则与打卡接口、饮食数据接口和用户设置 API。前端已接入月历、标签、事件编辑和 `/settings` 设置页。日记、目标周计划和饮食界面仍待开发。设置表已通过 Alembic `0006` 实施。
+
+## 在 Windows 上查看当前版本
+
+以下步骤适用于已安装依赖、数据库已升级到 `0006` 的环境。首次安装或升级已有库，请先看[后端安装与备份指南](backend/README.md)和[前端安装指南](frontend/README.md)。
+
+从项目根目录打开两个 PowerShell 窗口。第一个窗口启动后端，示例使用当前用户目录中的 Conda 环境。
+
+```powershell
+Set-Location backend
+& "$HOME\.conda\envs\cc_assistant\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+第二个窗口启动前端。
+
+```powershell
+Set-Location frontend
+npm.cmd run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+保持两个窗口运行，打开[月历](http://127.0.0.1:5173/)或[用户设置](http://127.0.0.1:5173/settings)。首次打开设置时可预览，点击保存才会写入。关闭服务时在各自窗口按 `Ctrl+C`。

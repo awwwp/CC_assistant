@@ -37,63 +37,62 @@ backend/
 
 **现有后端基础域已完成**——当前 Alembic `0006` 管理 12 张业务表，核心基础 endpoint 和用户设置 API 已接通。日记、目标周计划和饮食界面仍未实现，后续开发以仓库根目录的需求说明书和开发日志为准。
 
-## 首次环境搭建（Anaconda + pip）
+## 本地启动
 
-PowerShell 里 `conda` 没在 PATH。两种解法二选一：
-
-### 方法 A：一次性 `conda init`（推荐）
-
-```powershell
-& "C:\ProgramData\Anaconda3\Scripts\conda.exe" init powershell
-```
-
-然后**关闭并重新打开 PowerShell**，之后 `conda` 在所有 PowerShell 窗口都可用。
-
-### 方法 B：用 Anaconda Prompt
-
-从开始菜单找 **Anaconda Prompt**，所有 conda 命令在那里执行。
-
-### 创建项目环境
+在仓库根目录打开支持 Conda 的 PowerShell 或 Anaconda Prompt。首次搭建用 Python 3.11，SQLite 须为 3.37 或更高版本，以支持 `STRICT` 表。已有 `cc_assistant` 环境可跳过创建步骤。
 
 ```powershell
 conda create -n cc_assistant python=3.11 -y
 conda activate cc_assistant
 cd backend
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-## 日常开发
+后续从仓库根目录打开新终端，只需激活环境并进入 `backend`。以下命令都在该目录运行。核对 `DATABASE_URL` 环境变量及 `backend/.env`，默认数据库是当前目录下的 `cc_assistant.db`。
 
-每次新开终端先激活环境：
+**仅首次创建空库**时运行 `python -m alembic upgrade head`。已有数据库需要升级时，先按下文「升级、备份与回滚」操作。启动应用不会自动升级数据库。
 
 ```powershell
-conda activate cc_assistant
-cd backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 应用数据库迁移
+打开[健康检查](http://127.0.0.1:8000/health)或[接口文档](http://127.0.0.1:8000/docs)。查看页面时，另开终端按[前端指南](../frontend/README.md)启动前端，进入[用户设置](http://127.0.0.1:5173/settings)。开发时可给启动命令加 `--reload`，Windows 出现文件监听或管道权限错误时用上面的普通启动方式。
 
-第一次跑、或同步了新的 migration 后：
+## 用户设置 API
+
+`GET /api/settings` 读取单用户设置。首次确认时向 `PUT /api/settings` 发送以下内容。后续修改应提交四项偏好和最近读取的 `version`，省略可选偏好会采用默认值。
+
+```json
+{
+  "time_zone": "Asia/Taipei",
+  "week_starts_on": 1,
+  "block_minutes": 60,
+  "weekly_capacity_minutes": null,
+  "version": null
+}
+```
+
+时区必须是有效 IANA 名称。周一为 1，周日为 7。时间块为 1 至 1,440 整分钟，每周可用时间为 0 至 10,080 整分钟。`null` 表示尚未设置，0 表示没有可用时间。
+
+| 状态 | 含义与处理 |
+|---|---|
+| 200 | 返回设置、版本和 UTC 时间戳。首次保存时省略 `version` 或传 `null`，成功后版本为 1。以后每次成功保存递增 1 |
+| 404 | GET 时尚未确认设置，仍可查看日历 |
+| 409 | PUT 时版本不匹配或另一端抢先创建。保留草稿，重新 GET，对照后再决定是否提交 |
+| 422 | PUT 字段不合法，按 `detail` 中的字段位置修改 |
+| 503 | 服务缺少可用时区数据，读取和保存均不可用。安装依赖中的 `tzdata` 后重启服务，失败请求不会写入 |
+
+## 独立运行后端测试
+
+安装依赖后直接执行，无需启动开发服务或迁移个人库。
 
 ```powershell
-alembic upgrade head
+python -m unittest discover -s tests -v
 ```
 
-这会在 `backend/` 下生成 `cc_assistant.db`（SQLite 文件，已 gitignore）。
+设置测试使用独立的 `.test-settings-*` 临时目录和本机随机端口，子进程会核对数据库路径。覆盖并发保存、时区校验、外键、离线 SQL、空库及旧库升级和回滚。下文手动调用接口会改动所连库，演练时请使用独立测试库。
 
-### 启动开发服务器
-
-```powershell
-uvicorn app.main:app --reload
-```
-
-- API 根：http://localhost:8000
-- 交互式接口文档：http://localhost:8000/docs
-- 健康检查：http://localhost:8000/health
-
-`--reload` 让代码改动自动重启。
-
-### 验证 CRUD 走通
+## 其他接口手动验证
 
 在 http://localhost:8000/docs 里：
 
@@ -324,6 +323,38 @@ uvicorn app.main:app --reload
 
 ## 数据库管理
 
+### 升级、备份与回滚
+
+**备份已有 SQLite 库。** 暂停服务和其他写入。在 `backend` 目录的 PowerShell 中执行以下命令，以只读方式打开已配置的库，将完整快照写入用户目录下的新文件。核对原库和备份路径、版本、完整性结果 `[('ok',)]` 和外键异常列表 `[]`。若有异常先停止升级。把结果记入[开发日志](../docs/DEVELOPMENT_LOG.md)。
+
+```powershell
+@'
+import sqlite3
+from pathlib import Path
+from uuid import uuid4
+from app.config import settings
+from sqlalchemy.engine import make_url
+
+path = Path(make_url(settings.database_url).database).resolve(strict=True)
+backup = Path.home() / f"cc_assistant-{uuid4().hex}.db"
+source = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+copy = sqlite3.connect(backup)
+source.backup(copy)
+print(path, backup)
+print(copy.execute("SELECT version_num FROM alembic_version").fetchall())
+print(copy.execute("PRAGMA integrity_check").fetchall())
+print(copy.execute("PRAGMA foreign_key_check").fetchall())
+copy.close()
+source.close()
+'@ | python -
+```
+
+**升级。** 执行 `python -m alembic upgrade head`，成功后用 `python -m alembic current` 确认当前版本为 `0006`。该版本只新增设置表。在线迁移在同一事务内完成外键检查、结构变更和版本更新。启动时发现孤儿行也会中止。
+
+**恢复。** 迁移失败时保留日志，先确认原版本及数据是否已自动回滚。需要恢复快照时，保留故障库及其附属文件，将经核验的备份复制到新路径，让 `DATABASE_URL` 指向这份副本，以兼容版本的应用复核数据后再恢复写入。快照不含备份后的改动。
+
+**主动从 `0006` 降至 `0005` 会删除全部设置。** 若已有设置，先保存 `GET /api/settings` 的 JSON 响应。停写并重新备份当前库，确认可接受删除后执行 `python -m alembic downgrade 0005`，复核版本、外键和旧数据，切换至兼容 `0005` 的应用代码。详见[数据库设计 §5](../docs/DATABASE.md#5-迁移备份与回滚)。
+
 ### 新建 migration
 
 修改 `app/models/` 后：
@@ -332,20 +363,7 @@ uvicorn app.main:app --reload
 alembic revision --autogenerate -m "add events table"
 ```
 
-检查生成的 `alembic/versions/xxxx_*.py`，必要时手改，然后：
-
-```powershell
-alembic upgrade head
-```
-
-### 重置数据库
-
-```powershell
-Remove-Item cc_assistant.db
-alembic upgrade head
-```
-
-注意：仅适用于开发期。
+检查生成的 `alembic/versions/xxxx_*.py`，说明旧数据兼容、备份、外键检查和回滚方式。在隔离库验证后按上文流程升级。
 
 ## 设计约束（应用层强制）
 
@@ -355,6 +373,6 @@ alembic upgrade head
 - 一次性字段（`completed_at` / `undone_at`）：仓储 update 时校验目标字段未被修改
 - 只追加日志 (`task_completion_log`)：仓储不暴露 `update` / `delete`，只暴露 `append`
 - 规则修改：`effective_date > today()` 强校验
-- 时间统一存 UTC（数据库存 timezone-aware DateTime；应用层用 `datetime.now(timezone.utc)`）
+- 设置时间戳以 UTC Unix 秒存储，接口返回带 `Z` 的时间。旧事件时区来源仍待确认，禁止批量平移。
 
 新增 repository 时遵循这些约定。

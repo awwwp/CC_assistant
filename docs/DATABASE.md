@@ -1,6 +1,6 @@
 # CC Assistant 数据库设计
 
-版本 0.1 · 2026-12-23 · [需求说明书](REQUIREMENTS.md) · [开发日志](DEVELOPMENT_LOG.md)
+版本 0.2 · 2026-12-24 · I-002 · [需求说明书](REQUIREMENTS.md) · [开发日志](DEVELOPMENT_LOG.md)
 
 **读法**　第 1 节记录 `dev@b4aac9f` 到 I-002、Alembic `0006` 的真实结构。第 2 至 6 节中，设置表已经由 `0006` 实施，日记、目标、周计划和工时表仍是分期提案。下方 SQL 只用于空白测试库演练，生产变更通过 Alembic。当前业务库为 12 张业务表，只有设置表已从本轮新增功能落地。
 
@@ -36,7 +36,7 @@
 
 | 需求与验收 | 数据归属 | 实施时机 |
 |---|---|---|
-| SET-01、SET-02，A-01 至 A-02 | `user_settings`，既有 `events` 时间兼容 | 第一批，先确认旧时间来源 |
+| SET-01、SET-02，A-01 至 A-02 | `user_settings`，既有 `events` 时间兼容 | 设置已实施。旧事件的时区来源仍待确认，未改写事件 |
 | CAL-01，A-02、A-03、A-10、R-01 至 R-03 | 事件、标签、旧任务保留。新工作块由日历读接口合并 | 各功能接入时回归 |
 | JRN-01、JRN-02，A-03 至 A-05 | `daily_journal_entries` 独立按日期查找 | 第二批 |
 | GOL-01、GOL-02，A-06 至 A-07 | `goals → goal_phases / goal_tasks` | 第三批 |
@@ -272,7 +272,7 @@ CREATE INDEX ix_sessions_block ON work_sessions(block_id, task_id);
 | 不变量 | 保存时的应用检查 |
 |---|---|
 | IANA 时区、0001–9999 的 `YYYY-MM-DD`、非空 UUID | 使用标准库解析并与规范化结果比较，拒绝年份 0000、负数和空键 |
-| 设置所需的 IANA 数据不可用 | 设置 GET 与 PUT 返回 503，不保存任何值。启动日志提示安装 `tzdata`；恢复时区数据后重试 |
+| 设置所需的 IANA 数据不可用 | 设置 GET 与 PUT 返回 503，不保存任何值。启动日志提示安装 `tzdata`。进程会缓存可用时区列表，恢复时区数据后须重启后端再重试 |
 | 目标任务截止日在目标日期范围内 | 在同一事务中锁定目标，检查 `goal_tasks.due_date` 位于 `start_date..due_date` |
 | `goal_weeks.week_start` 对齐目标创建时保存的周首日 | 用目标快照的时区和周首日计算后比较，设置变更不重算旧目标 |
 | 周目标未知和休息的区别 | 没有 `goal_weeks` 行表示未知，有行且 `target_minutes=0` 且 `source=manual` 表示休息。算法建议为 0 时不创建建议行 |
@@ -293,7 +293,8 @@ CREATE INDEX ix_sessions_block ON work_sessions(block_id, task_id);
 
 ### 4.4 事务边界
 
-- 设置保存、日记恢复、目标日期调整、任务换阶段、周确认和批量生成工作块均在一个事务内完成。
+- 设置保存使用单条条件写入。首次创建限定 `id=1` 并在主键冲突时跳过，更新匹配 `id=1` 和当前版本后将版本加一。两种操作都在事务内用 `RETURNING` 取得本次写入的快照，未命中则返回 409。成功提交后返回这份快照，避免读到其他请求的修改。丢失回执时使用原版本重试，不自动改用新版本再次写入。
+- 后续的日记恢复、目标日期调整、任务换阶段、周确认和批量生成工作块各自在一个事务内完成。
 - SQLite 应用启动时用新连接检查 `foreign_keys=1` 并运行 `foreign_key_check`，发现异常则拒绝启动。在线 Alembic 迁移在显式事务中依序执行迁移前检查、结构变更、Alembic 版本更新和迁移后检查，使预检或版本写入失败时结构变更一并回滚。每个 SQLite 连接均开启外键。离线 SQL 生成不会连接或预检目标数据库，实际执行前仍须使用在线迁移流程验证。
 - 目标换日期前，事务内检查任务截止日、有效工作块、有效工时和已确认周。会产生歧义时拒绝整次更新，不做部分移动。
 - 模板确认先锁定并重读预览版本，再检查目标状态、周边界、过期时间和重叠，最后一次性插入。任何一块失败都回滚。
@@ -304,9 +305,13 @@ CREATE INDEX ix_sessions_block ON work_sessions(block_id, task_id);
 
 ### 5.1 迁移顺序与回滚
 
-`0006` 已实施设置表。后续迁移仍以 Alembic 当前 head 为准，建议拆成以下可回滚步骤。
+**已实施的 `0005 → 0006`**　暂停写入，核对实际数据库路径和版本，使用 SQLite 备份功能生成独立快照，检查完整性及外键，先在副本上演练。[后端指南](../backend/README.md#升级备份与回滚)提供命令。升级只新增设置表，不创建默认行，不改动其他业务数据。迁移后核对版本、旧数据、`PRAGMA foreign_key_check` 和 `PRAGMA integrity_check`。
 
-1. `0006` 已新增 `user_settings`。下一步新增 `daily_journal_entries` 时，先运行空值、重复日期、外键连接自检。
+如果版本仍为 `0005`，且上次中断留下同名表，只有建表语句与迁移定义一致（忽略空白分隔差异）且表为空时才复用。结构不同、表内已有数据或外键有异常时停止并排查，不覆盖或清空。失败后先检查事务是否完整回滚，保留故障库，必要时从已核验的备份恢复。主动执行 `python -m alembic downgrade 0005` 会删除设置表，须先导出已确认设置并备份全库，降级后改用兼容的应用版本。
+
+**后续提案**　迁移编号以 Alembic 当前 head 为准，建议按以下顺序实施。
+
+1. 新增 `daily_journal_entries` 时，先运行空值、重复日期、外键连接自检。
 2. `goals_and_tasks` 新增目标、阶段和任务，先执行目标日期与任务截止日的孤儿扫描。
 3. `planning_blocks` 新增周目标、固定时段和工作块。模板发生身份必须在写入首个块前确认，禁止用普通唯一索引代替来源墓碑。
 4. `work_tracking` 新增实际工时及纠正链。迁移前确认不存在重叠或未来历史记录，无法自动判断的记录进入待人工处理清单。
@@ -320,7 +325,7 @@ CREATE INDEX ix_sessions_block ON work_sessions(block_id, task_id);
 
 ## 6. 本轮验证记录
 
-在 Python `3.11` 环境的 SQLite `3.51.2` 临时库中执行了本文件四段 SQL，另使用 Alembic 从 `0001` 到 `0006` 验证迁移。测试只建临时库，不读取或修改项目数据库。可在仓库根目录运行以下 Python 代码复验 DDL 和 SQLite 自检。
+四段 SQL 在 Python `3.11`、SQLite `3.51.2` 的内存库执行。自动化迁移测试只使用受路径校验保护的独立临时库，验证 `0001` 至 `0006`。早期手动迁移曾误连项目库，发生经过、修复和可核对的备份范围见[开发日志 I-002.5](DEVELOPMENT_LOG.md#i-002)。可在仓库根目录运行以下 Python 代码复验 DDL 和 SQLite 自检。
 
 ```python
 from pathlib import Path
@@ -332,18 +337,19 @@ blocks = re.findall(r"```sql\n(.*?)\n```", text, re.S)
 assert len(blocks) == 4
 connection = sqlite3.connect(":memory:")
 connection.executescript("\n".join(blocks))
+assert connection.execute("SELECT count(*) FROM sqlite_master WHERE type='table'").fetchone() == (9,)
 assert connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
 assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 ```
 
-- 9 张拟新增表的结构草案均成功建立，`PRAGMA foreign_keys` 为 1，`PRAGMA integrity_check` 返回 `ok`。I-002 的 `0006` 设置表在空库升级后为 `STRICT`，应用连接的 `PRAGMA foreign_keys` 为 1。
+- 内存库共建立 9 张表，包含 1 张已实施的设置表和 8 张草案表。`PRAGMA foreign_keys` 为 1，`PRAGMA integrity_check` 返回 `ok`。I-002 的 `0006` 设置表在空库升级后为 `STRICT`，应用连接的 `PRAGMA foreign_keys` 为 1。
 - 重复日记日期、删除墓碑后再次新建同日记录和设置单例冲突均被拒绝。墓碑恢复按版本条件成功，旧版本更新命中 0 行。日期的真实合法性（例如 2026-02-30）由应用解析拒绝，SQLite 的日期函数只负责形状检查。
 - 跨目标阶段、跨任务模板与工作块、错误任务的工时更正、非正时间区间、自指更正均被拒绝。
 - 同一模板同一周重复确认、同任务重复星期和起点、跨午夜固定时段均被拒绝。取消原工作块后再次应用模板仍被来源唯一键阻止。
 - 工时更正按“作废旧行再插入替代行”在错误任务时整批回滚。有效工时查询只统计未作废行，`PRAGMA foreign_key_check` 为空。
 
-设置 API、并发版本控制和 `0006` 迁移已由 `backend/tests/test_settings.py` 验证。其余日记、目标、周计划、工时和饮食表仍是结构草案，所有并发、重叠、时区、状态转换和隐私要求仍需在对应服务层和端到端测试中验证。
+设置 API、并发版本控制和 `0006` 迁移已由 [15 项后端测试](../backend/tests/test_settings.py)验证。日记、目标、周计划和工时表仍是结构草案，需在对应迭代验证服务层和端到端行为。饮食表已在 `0004` 和 `0005` 实施，已食用条目的保护仍待 A-13 验收。
 
 ## 7. 设计决策与未决项
 
