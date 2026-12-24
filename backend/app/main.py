@@ -1,6 +1,11 @@
+from contextlib import asynccontextmanager
+import logging
+
 from fastapi import FastAPI
 
 from app.config import settings
+from app.db import check_sqlite_integrity, engine
+from app.schemas.settings import known_time_zones
 from app.routers import (
     calendar,
     completion_log,
@@ -13,7 +18,17 @@ from app.routers import (
     tags,
 )
 
-app = FastAPI(title=settings.app_name, debug=settings.debug)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    with engine.connect() as connection:
+        check_sqlite_integrity(connection)
+    if not known_time_zones():
+        logging.getLogger(__name__).error("IANA time zone data unavailable. Install tzdata.")
+    yield
+
+
+app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 
 app.include_router(tags.router)
 app.include_router(events.router)

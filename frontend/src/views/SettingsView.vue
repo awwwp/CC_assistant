@@ -3,7 +3,8 @@ import axios from "axios";
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 
 import { getSettings, saveSettings, SettingsNotConfiguredError } from "@/api/settings";
-import type { UserSettings, UserSettingsInput } from "@/types/settings";
+import type { UserSettings } from "@/types/settings";
+import { describeSettings, validateSettingsDraft } from "@/utils/calendarPreferences.mjs";
 
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 const zones = [...new Set([
@@ -26,7 +27,13 @@ const messages = {
 
 const settings = ref<UserSettings | null>(null);
 const loading = ref(true);
-const loadFailed = ref(false);
+const loadFailed = ref("");
+const missingZones = "服务器缺少时区数据，请安装 tzdata 并重启后端。";
+
+function isZoneDataError(error: unknown) {
+  return axios.isAxiosError(error) && error.response?.status === 503
+    && error.response.data?.detail === "Time zone data unavailable";
+}
 const saving = ref(false);
 const saveError = ref("");
 const success = ref(false);
@@ -56,21 +63,21 @@ function fill(value: UserSettings) {
 
 async function load() {
   loading.value = true;
-  loadFailed.value = false;
+  loadFailed.value = "";
   try {
     fill(await getSettings());
   } catch (error) {
     if (error instanceof SettingsNotConfiguredError) {
       settings.value = null;
     } else {
-      loadFailed.value = true;
+      loadFailed.value = isZoneDataError(error)
+        ? missingZones : "暂时无法读取设置，请检查网络和服务状态。";
     }
   } finally {
     loading.value = false;
   }
 }
 
-type Preferences = Pick<UserSettingsInput, Field>;
 const draft = computed(() => ({
   time_zone: form.time_zone.trim(),
   week_starts_on: form.week_starts_on,
@@ -78,19 +85,10 @@ const draft = computed(() => ({
   weekly_capacity_minutes: form.weekly_capacity_minutes === "" ? null : form.weekly_capacity_minutes,
 }));
 
-function describe(value: Preferences | typeof draft.value) {
-  return [
-    ["时区", value.time_zone || "待填写"],
-    ["每周起始日", value.week_starts_on === 1 ? "周一" : "周日"],
-    ["默认时间块", value.block_minutes === "" ? "待填写" : value.block_minutes + " 分钟"],
-    ["每周可用时间", value.weekly_capacity_minutes === null ? "未设置" : value.weekly_capacity_minutes + " 分钟"],
-  ];
-}
-
 const changes = computed(() => {
   const baseline = conflict.value ? latest.value : settings.value;
-  const previous = baseline && describe(baseline);
-  return describe(draft.value).map(([label, local], index) => ({
+  const previous = baseline && describeSettings(baseline);
+  return describeSettings(draft.value).map(([label, local], index) => ({
     label, local, current: previous?.[index][1],
   }));
 });
@@ -141,16 +139,8 @@ function resolveConflict(keepDraft: boolean) {
 }
 
 function invalidField(): Field | null {
-  const { time_zone, week_starts_on, block_minutes, weekly_capacity_minutes } = draft.value;
-  if (!time_zone || time_zone.length > 100) return "time_zone";
-  if (week_starts_on !== 1 && week_starts_on !== 7) return "week_starts_on";
-  if (block_minutes === "" || !Number.isInteger(block_minutes) || block_minutes < 1 || block_minutes > 1440)
-    return "block_minutes";
   const capacity = document.getElementById(controls.weekly_capacity_minutes) as HTMLInputElement;
-  if (capacity.validity.badInput || (weekly_capacity_minutes !== null && (
-    !Number.isInteger(weekly_capacity_minutes) || weekly_capacity_minutes < 0 || weekly_capacity_minutes > 10080
-  ))) return "weekly_capacity_minutes";
-  return null;
+  return validateSettingsDraft(draft.value, capacity.validity.badInput);
 }
 
 function showInvalid(field: Field) {
@@ -183,7 +173,8 @@ async function submit() {
       if (Object.hasOwn(controls, name)) showInvalid(name as Field);
       else saveError.value = "请检查设置内容后再保存。";
     } else {
-      saveError.value = "未能确认保存结果，已保留输入。请检查网络后重试。";
+      saveError.value = isZoneDataError(error)
+        ? missingZones : "未能确认保存结果，已保留输入。请检查网络后重试。";
     }
   } finally {
     saving.value = false;
@@ -200,7 +191,7 @@ onMounted(load);
 
     <p v-if="loading" role="status">正在读取设置…</p>
     <div v-else-if="loadFailed" class="panel">
-      <p class="error" role="alert">暂时无法读取设置，请检查网络和服务状态。</p>
+      <p class="error" role="alert">{{ loadFailed }}</p>
       <button class="btn" @click="load">重试加载</button>
     </div>
 

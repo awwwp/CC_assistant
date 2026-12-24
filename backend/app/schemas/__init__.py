@@ -35,6 +35,7 @@ from app.schemas.recurrence import (
     TaskInstanceRead,
     TaskInstanceStatus,
 )
+from app.schemas.settings import SettingsRead, SettingsUpsert
 from app.schemas.tag import TagCreate, TagRead, TagUpdate
 
 __all__ = [
@@ -74,6 +75,6 @@ __all__ = [
     "PlanSource",
     "GenerateRequest",
     "ConsumeRequest",
+    "SettingsRead",
+    "SettingsUpsert",
 ]
-
-from app.schemas.settings import SettingsRead, SettingsUpsert

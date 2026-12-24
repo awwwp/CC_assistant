@@ -1,13 +1,19 @@
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from functools import cache
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 
+@cache
+def known_time_zones() -> set[str]:
+    return available_timezones()
+
+
 def validate_time_zone(value: str) -> str:
     value = value.strip()
-    if not value:
-        raise ValueError("time_zone must be a non-empty IANA time zone")
+    if value not in known_time_zones():
+        raise ValueError("unknown IANA time zone")
     try:
         ZoneInfo(value)
     except ZoneInfoNotFoundError as exc:
@@ -37,8 +43,10 @@ class SettingsPayload(BaseModel):
 
 
 class SettingsUpsert(SettingsPayload):
+    model_config = ConfigDict(extra="forbid")
+
     # Omit for first confirmation. Existing settings require the current version.
-    version: int | None = Field(default=None, ge=1, strict=True)
+    version: int | None = Field(default=None, ge=1, le=2**63 - 1, strict=True)
 
 
 class SettingsRead(SettingsPayload):

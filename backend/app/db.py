@@ -19,27 +19,17 @@ def configure_sqlite(target: Engine) -> None:
 def check_sqlite_integrity(connection: Connection) -> None:
     if connection.dialect.name != "sqlite":
         return
-    try:
-        if connection.exec_driver_sql("PRAGMA foreign_keys").scalar() != 1:
-            raise RuntimeError("SQLite foreign-key enforcement is disabled")
-        if connection.exec_driver_sql("PRAGMA foreign_key_check").first() is not None:
-            raise RuntimeError(
-                "SQLite foreign key violations found. Check the database before writing."
-            )
-    finally:
-        # SQLite starts an implicit read transaction for the pragma query.
-        # Leave the connection clean so Alembic can open its migration transaction.
-        connection.rollback()
+    if connection.exec_driver_sql("PRAGMA foreign_keys").scalar() != 1:
+        raise RuntimeError("SQLite foreign-key enforcement is disabled")
+    if connection.exec_driver_sql("PRAGMA foreign_key_check").first() is not None:
+        raise RuntimeError(
+            "SQLite foreign key violations found. Check the database before writing."
+        )
 
 
 connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 engine = create_engine(settings.database_url, connect_args=connect_args)
 configure_sqlite(engine)
-
-with engine.connect() as _connection:
-    if _connection.dialect.name == "sqlite":
-        check_sqlite_integrity(_connection)
-
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

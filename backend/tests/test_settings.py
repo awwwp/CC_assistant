@@ -180,11 +180,11 @@ class SettingsApiTests(unittest.TestCase):
 
     def test_invalid_values_do_not_create_settings(self):
         invalid = {
-            "time_zone": ["", "  ", "Mars/Olympus", "../UTC", "/UTC", "a" * 101],
+            "time_zone": ["", "  ", "Mars/Olympus", "../UTC", "/UTC", "a" * 101, "asia/taipei"],
             "week_starts_on": [0, 2, 8, True],
             "block_minutes": [0, 1441, 1.5, True],
             "weekly_capacity_minutes": [-1, 10081, 1.5, False],
-            "version": [0, -1, True],
+            "version": [0, -1, True, 2**63],
         }
         for field, values in invalid.items():
             for value in values:
@@ -192,6 +192,12 @@ class SettingsApiTests(unittest.TestCase):
                     status, body = self.request({**DEFAULTS, field: value})
                     self.assertEqual(status, 422, body)
                     self.assertEqual(body["detail"][0]["loc"][-1], field)
+        self.assertEqual(self.request()[0], 404)
+
+    def test_missing_zone_data_returns_unavailable_without_writing(self):
+        with patch("app.routers.settings.known_time_zones", return_value=set()):
+            self.assertEqual(self.request()[0], 503)
+            self.assertEqual(self.request(DEFAULTS)[0], 503)
         self.assertEqual(self.request()[0], 404)
 
     def test_concurrent_create_and_update_have_one_winner(self):
@@ -237,6 +243,26 @@ class SettingsMigrationTests(unittest.TestCase):
         # Reproduce a committed CREATE TABLE followed by a lost revision update.
         migrate(self.path, "upgrade", "0006")
         migrate(self.path, "stamp", "0005")
+
+    def test_migration_guard_rejects_paths_outside_fixture(self):
+        with self.assertRaises(RuntimeError):
+            migrate(TEST_ROOT / "wrong-path.sqlite", "upgrade", "head")
+
+    def test_failed_revision_update_also_rolls_back_table_creation(self):
+        migrate(self.path, "upgrade", "0005")
+        # In this test-only database, simulate a failure after DDL is executed.
+        engine = sa.create_engine(f"sqlite:///{self.path.as_posix()}")
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
+            Operations(MigrationContext.configure(conn)).execute(
+                "CREATE TRIGGER fail_revision BEFORE UPDATE ON alembic_version "
+                "BEGIN SELECT RAISE(ABORT, 'revision blocked'); END"
+            )
+        self.assert_upgrade_blocked("revision blocked")
+        with closing(sqlite3.connect(self.path)) as conn:
+            self.assertIsNone(conn.execute(
+                "SELECT sql FROM sqlite_master WHERE name = 'user_settings'"
+            ).fetchone())
 
     def assert_upgrade_blocked(self, message):
         with self.assertRaises(subprocess.CalledProcessError) as error:

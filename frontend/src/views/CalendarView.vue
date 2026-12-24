@@ -12,6 +12,8 @@ import type {
 } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 
+import { calendarNow, inclusiveCalendarEnd } from "@/utils/calendarPreferences.mjs";
+
 import { getCalendar } from "@/api/calendar";
 import { deleteEvent } from "@/api/events";
 import { checkinTask, undoTask } from "@/api/rules";
@@ -25,6 +27,33 @@ const events = shallowRef<EventInput[]>([]);
 const loading = ref(false);
 const errorMsg = ref("");
 const weekStartsOn = ref<1 | 7>(1);
+const preferencesReady = ref(false);
+const preferencesWarning = ref("");
+let displayClock: Intl.DateTimeFormat | undefined;
+
+async function loadPreferences() {
+  preferencesReady.value = false;
+  preferencesWarning.value = "";
+  weekStartsOn.value = 1;
+  displayClock = undefined;
+  try {
+    const preferences = await getSettings();
+    weekStartsOn.value = preferences.week_starts_on;
+    displayClock = new Intl.DateTimeFormat("en-US", {
+      timeZone: preferences.time_zone,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+    });
+  } catch (error) {
+    if (!(error instanceof SettingsNotConfiguredError)) {
+      preferencesWarning.value = "暂时无法应用全部设置，今天按设备日期显示。";
+    }
+  } finally {
+    preferencesReady.value = true;
+  }
+}
+
+onMounted(loadPreferences);
 
 const drawerOpen = ref(false);
 const selectedDate = ref("");
@@ -67,17 +96,21 @@ function toEvents(days: Record<string, CalendarItem[]>): EventInput[] {
   return out;
 }
 
+let rangeRequest = 0;
 async function loadRange(start: string, end: string) {
+  const request = ++rangeRequest;
   loading.value = true;
   errorMsg.value = "";
   try {
     const resp = await getCalendar(start, end);
+    if (request !== rangeRequest) return;
     daysData.value = resp.days;
     events.value = toEvents(resp.days);
   } catch (e) {
+    if (request !== rangeRequest) return;
     errorMsg.value = e instanceof Error ? e.message : String(e);
   } finally {
-    loading.value = false;
+    if (request === rangeRequest) loading.value = false;
   }
 }
 
@@ -87,11 +120,8 @@ const curEnd = ref("");
 
 function onDatesSet(arg: DatesSetArg) {
   curStart.value = arg.startStr.slice(0, 10);
-  // FullCalendar reports an exclusive end, while the API accepts an
-  // inclusive end date. Convert the boundary before requesting the range.
-  const exclusiveEnd = new Date(`${arg.endStr.slice(0, 10)}T00:00:00Z`);
-  exclusiveEnd.setUTCDate(exclusiveEnd.getUTCDate() - 1);
-  curEnd.value = exclusiveEnd.toISOString().slice(0, 10);
+  // FullCalendar reports an exclusive end, while the API accepts an inclusive end date.
+  curEnd.value = inclusiveCalendarEnd(arg.endStr);
   loadRange(curStart.value, curEnd.value);
 }
 function reload() {
@@ -152,6 +182,7 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   initialView: "dayGridMonth",
   height: "auto",
   firstDay: weekStartsOn.value === 7 ? 0 : 1,
+  now: () => calendarNow(new Date(), displayClock?.resolvedOptions().timeZone),
   locale: zhCnLocale,
   headerToolbar: { left: "prev,next today", center: "title", right: "" },
   events: events.value,
@@ -166,17 +197,6 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   // 24h HH:mm instead of the locale's terse "18时".
   eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
 }));
-
-onMounted(async () => {
-  try {
-    weekStartsOn.value = (await getSettings()).week_starts_on;
-  } catch (error) {
-    // The calendar remains usable before first-time settings are confirmed.
-    if (!(error instanceof SettingsNotConfiguredError)) {
-      // Keep the existing Monday layout when settings cannot be read.
-    }
-  }
-});
 
 // FullCalendar's slot arg is loosely typed across versions; read our payload
 // through a small helper rather than fighting the wrapper's generics.
@@ -204,12 +224,19 @@ function evTime(arg: unknown): string {
   <div class="calendar-page">
     <div class="calendar-head">
       <h1 class="calendar-h1">日历</h1>
-      <span v-if="loading" class="calendar-loading">加载中…</span>
+      <span v-if="loading || !preferencesReady" class="calendar-loading">加载中…</span>
     </div>
 
-    <div v-if="errorMsg" class="error-banner">加载失败：{{ errorMsg }}</div>
+    <div v-if="preferencesWarning" class="error-banner" role="alert">
+      {{ preferencesWarning }}
+      <button class="btn btn--sm" @click="loadPreferences">重试设置</button>
+    </div>
+    <div v-if="errorMsg" class="error-banner" role="alert">
+      日历加载失败，请检查网络后重试。
+      <button class="btn btn--sm" @click="reload">重试加载</button>
+    </div>
 
-    <div class="calendar-wrap">
+    <div v-if="preferencesReady" class="calendar-wrap">
       <FullCalendar :options="calendarOptions">
         <template #eventContent="arg">
           <div

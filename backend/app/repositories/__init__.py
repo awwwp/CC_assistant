@@ -19,6 +19,7 @@ from app.repositories.recurrence import (
     TaskInstanceRepository,
     WithdrawnInstanceError,
 )
+from app.repositories.settings import SettingsConflictError, SettingsRepository
 from app.repositories.tag import TagRepository
 
 __all__ = [
@@ -39,6 +40,6 @@ __all__ = [
     "DailyMealPlanRepository",
     "PlanDateConflictError",
     "TemplateMissingError",
+    "SettingsConflictError",
+    "SettingsRepository",
 ]
-
-from app.repositories.settings import SettingsConflictError, SettingsRepository

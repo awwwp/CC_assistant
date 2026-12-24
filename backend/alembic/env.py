@@ -40,7 +40,11 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     configure_sqlite(connectable)
-    with connectable.connect() as connection:
+    with connectable.begin() as connection:
+        # SQLite's legacy driver does not begin a transaction for DDL.
+        # Include preflight, DDL and the revision update in the same commit.
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN")
         check_sqlite_integrity(connection)
         context.configure(
             connection=connection,
@@ -49,6 +53,7 @@ def run_migrations_online() -> None:
         )
         with context.begin_transaction():
             context.run_migrations()
+        check_sqlite_integrity(connection)
 
 
 if context.is_offline_mode():

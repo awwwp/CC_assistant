@@ -1,12 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.deps import get_db
-from app.repositories.settings import SettingsConflictError, SettingsRepository
-from app.schemas.settings import SettingsRead, SettingsUpsert
+from app.repositories import SettingsConflictError, SettingsRepository
+from app.schemas import SettingsRead, SettingsUpsert
+from app.schemas.settings import known_time_zones
 
-router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+def require_time_zone_data() -> None:
+    if not known_time_zones():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Time zone data unavailable")
+
+
+router = APIRouter(
+    prefix="/api/settings", tags=["settings"], dependencies=[Depends(require_time_zone_data)]
+)
 
 
 @router.get("", response_model=SettingsRead)
@@ -23,6 +31,3 @@ def save_settings(data: SettingsUpsert, db: Session = Depends(get_db)):
         return SettingsRepository(db).save(data)
     except SettingsConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="Settings already exist") from exc
