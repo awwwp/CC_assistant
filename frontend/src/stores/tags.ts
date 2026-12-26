@@ -11,12 +11,17 @@ export const useTagsStore = defineStore("tags", () => {
   const tags = ref<Tag[]>([]);
   const loaded = ref(false);
   const loading = ref(false);
+  const error = ref("");
 
   async function load(): Promise<void> {
+    if (loading.value) return;
     loading.value = true;
+    error.value = "";
     try {
       tags.value = await tagsApi.listTags();
       loaded.value = true;
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e);
     } finally {
       loading.value = false;
     }
@@ -44,5 +49,5 @@ export const useTagsStore = defineStore("tags", () => {
     tags.value = tags.value.filter((t) => t.id !== id);
   }
 
-  return { tags, loaded, loading, load, ensureLoaded, create, update, remove };
+  return { tags, loaded, loading, error, load, ensureLoaded, create, update, remove };
 });

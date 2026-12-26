@@ -71,7 +71,8 @@ test("an unavailable service can be retried and never becomes an empty first set
   const page = await openSettings();
   expect(page.get('[role="alert"]').text()).toContain("时区数据");
   expect(page.find("form").exists()).toBe(false);
-  await page.get("button").trigger("click");
+  expect(page.findAll(".theme-option")).toHaveLength(2);
+  await page.get(".error + button").trigger("click");
   await flushPromises();
   expect(page.get("#settings-timezone").element.value).toBe(saved.time_zone);
   expect(page.get("button[type=submit]").element.disabled).toBe(true);

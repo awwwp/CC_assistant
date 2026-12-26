@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { getSettings, saveSettings, SettingsNotConfiguredError } from "@/api/settings";
 import type { UserSettings } from "@/types/settings";
 import { describeSettings, validateSettingsDraft } from "@/utils/calendarPreferences.mjs";
+import { useTheme } from "@/composables/useTheme";
 
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 const zones = [...new Set([
@@ -44,6 +45,7 @@ const latest = ref<UserSettings | null>(null);
 const copyMessage = ref("");
 const manualCopy = ref(false);
 const copyArea = ref<HTMLTextAreaElement>();
+const { theme, setTheme } = useTheme();
 
 // Vue converts number inputs to numbers unless they are empty.
 const form = reactive({
@@ -186,8 +188,40 @@ onMounted(load);
 
 <template>
   <section class="settings-page" aria-labelledby="settings-title">
-    <h1 id="settings-title">用户设置</h1>
-    <p class="intro">偏好保存在服务器上，其他设备刷新后即可同步。</p>
+    <h1 id="settings-title" class="page-title">用户设置</h1>
+    <p class="page-subtitle">调整外观、日历和时间规划偏好。</p>
+
+    <div class="panel appearance-panel">
+      <div class="panel-heading">
+        <div>
+          <h2>外观</h2>
+          <p class="hint">切换后立即生效，仅保存在当前浏览器。</p>
+        </div>
+        <span class="appearance-mark" aria-hidden="true">✦</span>
+      </div>
+      <div class="theme-options" role="group" aria-label="主题选择">
+        <button
+          type="button"
+          class="theme-option"
+          :class="{ 'theme-option--active': theme === 'dark' }"
+          :aria-pressed="theme === 'dark'"
+          @click="setTheme('dark')"
+        >
+          <span class="theme-option__swatch theme-option__swatch--dark" aria-hidden="true" />
+          <span><strong>暗色</strong><small>夜间山谷</small></span>
+        </button>
+        <button
+          type="button"
+          class="theme-option"
+          :class="{ 'theme-option--active': theme === 'light' }"
+          :aria-pressed="theme === 'light'"
+          @click="setTheme('light')"
+        >
+          <span class="theme-option__swatch theme-option__swatch--light" aria-hidden="true" />
+          <span><strong>浅色</strong><small>晨光山谷</small></span>
+        </button>
+      </div>
+    </div>
 
     <p v-if="loading" role="status">正在读取设置…</p>
     <div v-else-if="loadFailed" class="panel">
@@ -250,7 +284,7 @@ onMounted(load);
             </span>
           </div>
         </div>
-        <p class="hint">日记和目标计划尚未上线。这里的规划偏好会先保存在你的设置中。</p>
+        <p class="hint">日历和时间规划偏好保存到服务器后，其他设备刷新即可同步。</p>
       </div>
 
       <div class="panel" :class="{ conflict }">
@@ -304,29 +338,83 @@ onMounted(load);
 
 <style scoped>
 .settings-page { max-width: 800px; margin: 0 auto; }
-h1 { font-size: 22px; font-weight: 700; }
 h2 { margin-bottom: var(--space-3); font-size: 17px; }
-.intro { color: var(--color-text-muted); margin: var(--space-1) 0 var(--space-5); font-size: 14px; }
+.page-subtitle { margin-bottom: var(--space-5); }
 .panel {
   margin-bottom: var(--space-4);
   padding: var(--space-5);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
 }
+.panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.panel-heading h2 { margin-bottom: var(--space-1); }
+.appearance-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary-border);
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+}
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 72px;
+  padding: var(--space-3);
+  color: var(--color-text-muted);
+  text-align: left;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.theme-option:hover,
+.theme-option--active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.theme-option--active { color: var(--color-text); }
+.theme-option span:last-child { display: grid; gap: 2px; }
+.theme-option small { color: var(--color-text-muted); font-size: 12px; }
+.theme-option__swatch {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.theme-option__swatch--dark { background: linear-gradient(135deg, #0f1115 45%, #5dd6bf); }
+.theme-option__swatch--light { background: linear-gradient(135deg, #fffefa 45%, #178e7b); }
 .notice, .panel > .error { margin-bottom: var(--space-3); }
-.notice, .changed { color: #a9c7ff; }
+.notice, .changed { color: var(--color-primary); }
 .notice, label, table, .actions { font-size: 14px; }
 .fields { display: grid; gap: var(--space-5); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .field { gap: var(--space-2); }
 .input, .select, .btn { min-height: 42px; }
 .hint, .error { font-size: 13px; }
 .hint, th, td { color: var(--color-text-muted); }
-.error { color: #fca5a5; }
-.success { color: #86efac; }
+.error { color: var(--color-danger); }
+.success { color: var(--color-success); }
 [aria-invalid="true"] { border-color: var(--color-danger); }
 .conflict { border-color: var(--color-warning); }
-.conflict .notice { color: #ffd389; }
+.conflict .notice { color: var(--color-warning); }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 th, td { padding-block: var(--space-2); text-align: left; overflow-wrap: anywhere; }
 th { font-weight: 500; }
@@ -343,6 +431,9 @@ tr { border-bottom: 1px solid var(--color-border); }
 }
 @media (max-width: 560px) {
   .panel { padding: var(--space-4); }
+  .theme-options { gap: 8px; }
+  .theme-option { min-height: 60px; padding: 9px; gap: 8px; }
+  .theme-option small { display: none; }
   .fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .input, .select { font-size: 16px; }
   .actions .btn { width: 100%; }

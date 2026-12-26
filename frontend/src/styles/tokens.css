@@ -1,20 +1,32 @@
 /* Design tokens. Custom-first UI means these are the single source of truth
    for color/spacing/typography across every hand-built component. Theme by
    editing here, not by overriding a component-library theme. */
-:root {
+:root,
+:root[data-theme="dark"] {
   /* color — dark theme */
-  --color-bg: #0f1115;
-  --color-surface: #1a1d24;
-  --color-surface-2: #232730;
-  --color-border: #2e333d;
-  --color-text: #e6e8ec;
-  --color-text-muted: #9aa1ac;
+  --color-bg: #10161b;
+  --color-surface: #192127;
+  --color-surface-2: #212c33;
+  --color-border: #303c42;
+  --color-text: #eef4f3;
+  --color-text-muted: #acbbbf;
+  --color-text-subtle: #8b9ea4;
 
-  --color-primary: #4f8cff;
-  --color-primary-hover: #3d7bf0;
-  --color-success: #22c55e;
-  --color-danger: #ef4444;
-  --color-warning: #f59e0b;
+  --color-primary: #5dd6bf;
+  --color-primary-hover: #78e2cc;
+  --color-primary-contrast: #071b17;
+  --color-primary-soft: rgba(93, 214, 191, 0.12);
+  --color-primary-border: rgba(93, 214, 191, 0.34);
+  --color-primary-glow: rgba(93, 214, 191, 0.38);
+  --color-success: #76d8ae;
+  --color-danger: #ff9594;
+  --color-warning: #f9be68;
+  --color-danger-soft: rgba(239, 68, 68, 0.12);
+  --color-success-soft: rgba(34, 197, 94, 0.12);
+  --color-warning-soft: rgba(245, 158, 11, 0.14);
+  --color-decoration-1: rgba(93, 214, 191, 0.055);
+  --color-decoration-2: rgba(94, 122, 255, 0.045);
+  --color-overlay: rgba(3, 5, 10, 0.68);
 
   /* spacing scale */
   --space-1: 4px;
@@ -26,9 +38,9 @@
   --space-8: 48px;
 
   /* radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
   --radius-full: 999px;
 
   /* typography */
@@ -37,10 +49,45 @@
   --font-mono: "SF Mono", "Cascadia Code", Consolas, monospace;
 
   /* elevation */
-  --shadow-1: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-1: 0 5px 20px rgba(0, 0, 0, 0.09);
+  --shadow-2: 0 16px 52px rgba(0, 0, 0, 0.32);
 
   /* layout */
-  --header-h: 56px;
-  --content-max: 1100px;
+  --header-h: 68px;
+  --content-max: 1360px;
+  --gutter: clamp(20px, 3.6vw, 52px);
+}
+
+:root[data-theme="light"] {
+  /* color — warm paper light theme */
+  --color-bg: #f5f7f4;
+  --color-surface: #fffffc;
+  --color-surface-2: #f1f5f2;
+  --color-border: #dde5df;
+  --color-text: #1d2a28;
+  --color-text-muted: #586863;
+  --color-text-subtle: #667570;
+
+  --color-primary: #087666;
+  --color-primary-hover: #075f51;
+  --color-primary-contrast: #ffffff;
+  --color-primary-soft: rgba(23, 142, 123, 0.11);
+  --color-primary-border: rgba(23, 142, 123, 0.32);
+  --color-primary-glow: rgba(23, 142, 123, 0.26);
+  --color-success: #15803d;
+  --color-danger: #c2413c;
+  --color-warning: #b45309;
+  --color-danger-soft: rgba(194, 65, 60, 0.1);
+  --color-success-soft: rgba(21, 128, 61, 0.1);
+  --color-warning-soft: rgba(180, 83, 9, 0.12);
+  --color-decoration-1: rgba(23, 142, 123, 0.08);
+  --color-decoration-2: rgba(94, 122, 255, 0.07);
+  --color-overlay: rgba(25, 35, 32, 0.42);
+
+  --shadow-1: 0 6px 24px rgba(40, 55, 49, 0.05);
+  --shadow-2: 0 18px 48px rgba(40, 55, 49, 0.16);
+}
+
+@media (max-width: 760px) {
+  :root[data-theme] { --header-h: 58px; --gutter: 12px; }
 }

@@ -10,15 +10,16 @@ See [../README.md](../README.md) for current project documents and [../DESIGN.md
 - Pinia（状态）、Vue Router（路由）
 - axios（HTTP，封装在 `src/api/client.ts`）
 - 自定义组件 + scoped CSS + 设计 token（`src/styles/tokens.css`）
-- 复杂组件按需引入：FullCalendar（FE2）、anime.js（动画）
+- 复杂组件按需引入：FullCalendar（FE2）。轻量过渡由 CSS 实现
 
 ## 当前进度
 
 - ✅ FE1：脚手架 + API client + `/health` 连通性检查 + 基础布局
-- ✅ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`，点某天弹详情抽屉）
+- ✅ FE2：日历视图（FullCalendar 月视图，消费 `/api/calendar`，点某天切换当天清单，宽屏右侧常驻，手机在月历下方）
 - ✅ FE3：标签管理（`/tags`）+ 在日历上新建/编辑/删除一次性事件（备忘录功能）
 - ✅ FE4：在日历上给周期任务打卡 / 撤销
-- ✅ FE5：用户设置 `/settings`，已实现 [SET-01、SET-02](../docs/REQUIREMENTS.md) 第一批的设置保存、冲突处理、月历周首日和“今天”标记。桌面及 360 像素布局待目视验收
+- ✅ FE5：用户设置 `/settings`，已实现 [SET-01、SET-02](../docs/REQUIREMENTS.md) 第一批的设置保存、冲突处理、月历周首日和“今天”标记。桌面和 360px 视口已经浏览器模拟检查，未做手机实机验收
+- ✅ I-003：[VIS-01](../docs/REQUIREMENTS.md) 统一日历、标签、设置和弹窗样式，加入当前浏览器保存的浅/暗主题、桌面当天安排栏和手机布局
 - ⬜ 后续：日记、目标任务、周计划和实际投入，按需求编号与验收场景分轮实现
 - ⬜ 后续：饮食界面，接入前先通过餐单保护场景 A-13
 
@@ -40,7 +41,7 @@ cd frontend
 npm install
 ```
 
-本轮新增 Vitest、Vue Test Utils 和 jsdom。已有环境拉取变更后也要执行一次 `npm install`，再运行测试。
+本轮新增 Vitest、Vue Test Utils 和 jsdom。首次安装或拉取依赖清单变更后执行一次 `npm install`，再运行测试。
 
 ## 开发
 
@@ -63,7 +64,7 @@ npm run type-check   # 只跑 vue-tsc 类型检查
 npm run test         # 运行日期与表单逻辑测试、设置和月历组件测试
 ```
 
-测试使用模拟请求，无需启动开发服务。组件测试会加载实际的月历控件，在 jsdom 中验证交互和日期，不测量真实屏幕布局。
+测试使用模拟请求，无需启动开发服务。组件测试会加载实际月历控件，在 jsdom 中验证交互和日期。浏览器脚本需要开发服务器、可调用的 Playwright 模块和 Microsoft Edge。启动开发服务器后，可从 `e2e/` 目录运行 `node --test layout.cjs`。场景不会调用服务端写操作，会按桌面和 360px 视口检查布局、日期、弹窗焦点和主题，并将截图放在系统临时目录。
 
 ## 目录结构
 

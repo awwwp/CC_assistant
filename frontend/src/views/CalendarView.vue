@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, ref, shallowRef, watch, nextTick } from "vue";
 import FullCalendar from "@fullcalendar/vue3";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -10,7 +10,9 @@ import type {
   EventClickArg,
   EventInput,
 } from "@fullcalendar/core";
-import type { DateClickArg } from "@fullcalendar/interaction";
+import { itemColor, localDateKey, monthAgenda } from "@/utils/monthAgenda";
+import AgendaDate from "@/components/AgendaDate.vue";
+import BaseModal from "@/components/BaseModal.vue";
 
 import { calendarNow, inclusiveCalendarEnd } from "@/utils/calendarPreferences.mjs";
 
@@ -19,13 +21,13 @@ import { deleteEvent } from "@/api/events";
 import { checkinTask, undoTask } from "@/api/rules";
 import { getSettings, SettingsNotConfiguredError } from "@/api/settings";
 import type { CalendarItem, EventCalendarItem } from "@/types/calendar";
-import DayDetailDrawer from "@/components/DayDetailDrawer.vue";
+import DayAgenda from "@/components/DayAgenda.vue";
 import EventFormModal from "@/components/EventFormModal.vue";
 
-const daysData = ref<Record<string, CalendarItem[]>>({});
+const daysData = shallowRef<Record<string, CalendarItem[]>>({});
 const events = shallowRef<EventInput[]>([]);
 const loading = ref(false);
-const errorMsg = ref("");
+const loadFailed = ref(false);
 const weekStartsOn = ref<1 | 7>(1);
 const preferencesReady = ref(false);
 const preferencesWarning = ref("");
@@ -55,125 +57,188 @@ async function loadPreferences() {
 
 onMounted(loadPreferences);
 
-const drawerOpen = ref(false);
+const calendar = ref<InstanceType<typeof FullCalendar>>();
+const grid = ref<HTMLElement>();
 const selectedDate = ref("");
-const selectedItems = computed<CalendarItem[]>(
-  () => daysData.value[selectedDate.value] ?? [],
-);
+const selectedItems = computed(() => daysData.value[selectedDate.value] ?? []);
+const today = ref("");
+let curStart = "";
+let curEnd = "";
+let rangeRequest = 0;
 
-function toEvents(days: Record<string, CalendarItem[]>): EventInput[] {
-  const out: EventInput[] = [];
-  for (const [, items] of Object.entries(days)) {
-    for (const it of items) {
-      if (it.type === "event") {
-        out.push({
-          id: `event-${it.id}`,
-          title: it.title,
-          start: it.start_at,
-          end: it.end_at ?? undefined,
-          allDay: it.is_all_day,
-          backgroundColor: it.tags[0]?.color ?? "#4f8cff",
-          borderColor: "transparent",
-          extendedProps: { item: it },
-        });
-      } else {
-        out.push({
-          id: `task-${it.rule_id}-${it.occurrence_date}`,
-          title: it.title,
-          // Combine date + time so FullCalendar shows the real time (e.g.
-          // 18:00) instead of defaulting a date-only timed event to 00:00.
-          start: it.time_of_day
-            ? `${it.occurrence_date}T${it.time_of_day}`
-            : it.occurrence_date,
-          allDay: !it.time_of_day,
-          backgroundColor: it.tag?.color ?? "#3a3f4b",
-          borderColor: "transparent",
-          extendedProps: { item: it },
-        });
-      }
-    }
-  }
-  return out;
+function todayKey() {
+  const value = calendarNow(new Date(), displayClock?.resolvedOptions().timeZone);
+  return value instanceof Date ? localDateKey(value) : value.slice(0, 10);
 }
 
-let rangeRequest = 0;
-async function loadRange(start: string, end: string) {
+function toEvent(item: CalendarItem): EventInput {
+  const shared = {
+    title: item.title,
+    extendedProps: { item },
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+  };
+  if (item.type === "event") {
+    return {
+      ...shared, id: `event-${item.id}`, start: item.start_at,
+      end: item.end_at ?? undefined, allDay: item.is_all_day,
+    };
+  }
+  return {
+    ...shared,
+    id: `task-${item.rule_id}-${item.occurrence_date}`,
+    start: item.time_of_day ? `${item.occurrence_date}T${item.time_of_day}` : item.occurrence_date,
+    allDay: !item.time_of_day,
+  };
+}
+
+async function reload() {
+  if (!curStart || !curEnd) return;
   const request = ++rangeRequest;
   loading.value = true;
-  errorMsg.value = "";
+  loadFailed.value = false;
   try {
-    const resp = await getCalendar(start, end);
+    const resp = await getCalendar(curStart, curEnd);
     if (request !== rangeRequest) return;
-    daysData.value = resp.days;
-    events.value = toEvents(resp.days);
-  } catch (e) {
-    if (request !== rangeRequest) return;
-    errorMsg.value = e instanceof Error ? e.message : String(e);
+    const { items, byDay } = monthAgenda(resp.days, curStart, curEnd);
+    daysData.value = byDay;
+    events.value = items.map(toEvent);
+  } catch {
+    if (request === rangeRequest) loadFailed.value = true;
   } finally {
     if (request === rangeRequest) loading.value = false;
   }
 }
 
-// Track the visible range so we can refetch after an event mutation.
-const curStart = ref("");
-const curEnd = ref("");
-
 function onDatesSet(arg: DatesSetArg) {
-  curStart.value = arg.startStr.slice(0, 10);
-  // FullCalendar reports an exclusive end, while the API accepts an inclusive end date.
-  curEnd.value = inclusiveCalendarEnd(arg.endStr);
-  loadRange(curStart.value, curEnd.value);
-}
-function reload() {
-  if (curStart.value && curEnd.value) loadRange(curStart.value, curEnd.value);
-}
-function onDateClick(arg: DateClickArg) {
-  selectedDate.value = arg.dateStr;
-  drawerOpen.value = true;
-}
-function onEventClick(arg: EventClickArg) {
-  selectedDate.value = arg.event.startStr.slice(0, 10);
-  drawerOpen.value = true;
+  curStart = arg.startStr.slice(0, 10);
+  curEnd = inclusiveCalendarEnd(arg.endStr);
+  const first = localDateKey(arg.view.currentStart);
+  const month = first.slice(0, 7);
+  today.value = todayKey();
+  if (!selectedDate.value.startsWith(month)) {
+    selectedDate.value = today.value.startsWith(month) ? today.value : first;
+  }
+  feedback.value = "";
+  void reload();
 }
 
-// ---- event create / edit / delete ----
+function goToday() {
+  today.value = todayKey();
+  calendar.value?.getApi().gotoDate(today.value);
+  selectDate(today.value);
+}
+
+function selectDate(date: string, reveal = true) {
+  selectedDate.value = date;
+  if (!reveal || window.innerWidth > 760) return;
+  void nextTick(() => {
+    const agenda = document.getElementById("day-agenda");
+    agenda?.focus({ preventScroll: true });
+    agenda?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  });
+}
+
+function onEventClick(arg: EventClickArg) {
+  // A continuous event may cover several cells in the same row.
+  const cell = arg.el.closest<HTMLElement>(".fc-daygrid-day");
+  const cells = cell?.parentElement?.querySelectorAll<HTMLElement>("[data-date]");
+  const underPointer = Array.from(cells ?? []).find(el => {
+    const box = el.getBoundingClientRect();
+    return box.left <= arg.jsEvent.clientX && arg.jsEvent.clientX < box.right;
+  });
+  selectDate(underPointer?.dataset.date ?? arg.el.closest<HTMLElement>("[data-date]")?.dataset.date
+    ?? arg.event.startStr.slice(0, 10));
+}
+
+// FullCalendar owns the cells. Give the selected date the grid's single Tab stop.
+function syncCell(el: HTMLElement) {
+  const selected = el.dataset.date === selectedDate.value;
+  el.tabIndex = selected ? 0 : -1;
+  el.setAttribute("aria-selected", String(selected));
+  el.setAttribute("aria-label", el.dataset.date ?? "");
+}
+watch(selectedDate, () => {
+  grid.value?.querySelectorAll<HTMLElement>(".fc-daygrid-day").forEach(syncCell);
+  feedback.value = "";
+  actionError.value = "";
+}, { flush: "post" });
+
+async function navigateGrid(event: KeyboardEvent) {
+  const cell = event.target as HTMLElement;
+  if (!cell.matches(".fc-daygrid-day") || !cell.dataset.date) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    selectDate(cell.dataset.date);
+    document.getElementById("day-agenda")?.focus({ preventScroll: true });
+    return;
+  }
+  const offsets: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  if (!Object.hasOwn(offsets, event.key)) return;
+  event.preventDefault();
+  const next = new Date(cell.dataset.date + "T12:00:00");
+  next.setDate(next.getDate() + offsets[event.key]);
+  const key = localDateKey(next);
+  if (key < curStart || key > curEnd) calendar.value?.getApi().gotoDate(key);
+  selectDate(key, false);
+  await nextTick();
+  grid.value?.querySelector<HTMLElement>(`.fc-daygrid-day[data-date="${key}"]`)?.focus();
+}
+
 const formOpen = ref(false);
 const formEditing = ref<EventCalendarItem | null>(null);
+const feedback = ref("");
+const actionError = ref("");
+const acting = ref(false);
+const confirmation = ref<"删除事件" | "撤销打卡" | "">("");
+let pendingAction: () => Promise<void>;
 
-function onCreateEvent() {
-  formEditing.value = null;
-  formOpen.value = true;
-}
-function onEditEvent(item: EventCalendarItem) {
+function openForm(item: EventCalendarItem | null) {
   formEditing.value = item;
   formOpen.value = true;
+  feedback.value = "";
+  actionError.value = "";
 }
-async function onDeleteEvent(id: number) {
-  if (!confirm("删除这个事件？")) return;
-  try {
-    await deleteEvent(id);
-    reload();
-  } catch (e) {
-    alert(e instanceof Error ? e.message : String(e));
+function onSaved() {
+  feedback.value = "事件已保存";
+  void refreshAfterAction(selectedDate.value);
+}
+
+async function refreshAfterAction(date: string) {
+  await reload();
+  await nextTick();
+  // The original control may have gone away after deleting or moving an event.
+  if (selectedDate.value === date && document.activeElement === document.body) {
+    grid.value?.parentElement?.querySelector<HTMLElement>("#day-agenda")?.focus({ preventScroll: true });
   }
 }
 
-// ---- task check-in / undo ----
-async function onCheckin(ruleId: number, date: string) {
-  try {
-    await checkinTask(ruleId, date);
-    reload();
-  } catch (e) {
-    alert(e instanceof Error ? e.message : String(e));
-  }
+function confirmAction(title: "删除事件" | "撤销打卡", action: () => Promise<void>) {
+  confirmation.value = title;
+  pendingAction = action;
+  actionError.value = "";
 }
-async function onUndo(ruleId: number, date: string) {
-  if (!confirm("撤销打卡？此操作不可恢复（撤销后无法再打卡这一天）。")) return;
+async function runAction(action: () => Promise<void>) {
+  if (acting.value || loading.value) return;
+  const date = selectedDate.value;
+  acting.value = true;
+  actionError.value = "";
+  feedback.value = "";
   try {
-    await undoTask(ruleId, date);
-    reload();
-  } catch (e) {
-    alert(e instanceof Error ? e.message : String(e));
+    await action();
+    if (selectedDate.value === date) {
+      feedback.value = confirmation.value === "删除事件" ? "事件已删除"
+        : confirmation.value === "撤销打卡" ? "已撤销打卡" : "打卡完成";
+    }
+    confirmation.value = "";
+    await refreshAfterAction(date);
+  } catch {
+    if (selectedDate.value === date) actionError.value = "未能确认操作结果，请刷新日历核对后再试。";
+  } finally {
+    acting.value = false;
   }
 }
 
@@ -184,187 +249,317 @@ const calendarOptions = computed<CalendarOptions>(() => ({
   firstDay: weekStartsOn.value === 7 ? 0 : 1,
   now: () => calendarNow(new Date(), displayClock?.resolvedOptions().timeZone),
   locale: zhCnLocale,
-  headerToolbar: { left: "prev,next today", center: "title", right: "" },
+  headerToolbar: { left: "title", center: "", right: "goToday prev,next" },
+  customButtons: { goToday: { text: "今天", hint: "回到今天", click: goToday } },
   events: events.value,
   datesSet: onDatesSet,
-  dateClick: onDateClick,
+  dateClick: arg => selectDate(arg.dateStr),
   eventClick: onEventClick,
-  dayMaxEvents: 4,
+  dayCellDidMount: arg => syncCell(arg.el),
+  // Untimed ends must not let FullCalendar's default hour spill into tomorrow.
+  defaultTimedEventDuration: { milliseconds: 1 },
+  eventInteractive: false,
+  dayMaxEvents: 3,
   fixedWeekCount: false,
-  // Render timed events as filled blocks too (not the default dot+text), so
-  // the tag color shows consistently for every item.
   eventDisplay: "block",
-  // 24h HH:mm instead of the locale's terse "18时".
   eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
 }));
 
-// FullCalendar's slot arg is loosely typed across versions; read our payload
-// through a small helper rather than fighting the wrapper's generics.
-function evItem(arg: unknown): CalendarItem {
-  return (arg as { event: { extendedProps: { item: CalendarItem } } }).event
-    .extendedProps.item;
-}
-function evDone(arg: unknown): boolean {
-  const it = evItem(arg);
-  return it.type === "task" && it.status === "completed";
-}
-function evWithdrawn(arg: unknown): boolean {
-  const it = evItem(arg);
-  return it.type === "task" && it.status === "withdrawn";
-}
-function evTitle(arg: unknown): string {
-  return (arg as { event: { title: string } }).event.title;
-}
-function evTime(arg: unknown): string {
-  return (arg as { timeText?: string }).timeText ?? "";
+function evItem(arg: { event: { extendedProps: Record<string, unknown> } }): CalendarItem {
+  return arg.event.extendedProps.item as CalendarItem;
 }
 </script>
 
 <template>
   <div class="calendar-page">
-    <div class="calendar-head">
-      <h1 class="calendar-h1">日历</h1>
-      <span v-if="loading || !preferencesReady" class="calendar-loading">加载中…</span>
-    </div>
-
+    <h1 class="sr-only">日历</h1>
     <div v-if="preferencesWarning" class="error-banner" role="alert">
       {{ preferencesWarning }}
       <button class="btn btn--sm" @click="loadPreferences">重试设置</button>
     </div>
-    <div v-if="errorMsg" class="error-banner" role="alert">
-      日历加载失败，请检查网络后重试。
+    <div v-if="loadFailed" class="error-banner" role="alert">
+      日历加载失败，已有安排可能未更新。
       <button class="btn btn--sm" @click="reload">重试加载</button>
     </div>
 
-    <div v-if="preferencesReady" class="calendar-wrap">
-      <FullCalendar :options="calendarOptions">
-        <template #eventContent="arg">
-          <div
-            class="ev"
-            :class="{ 'ev--done': evDone(arg), 'ev--withdrawn': evWithdrawn(arg) }"
-          >
-            <span v-if="evTime(arg)" class="ev__time">{{ evTime(arg) }}</span>
-            <span class="ev__title">{{ evTitle(arg) }}</span>
-            <span v-if="evDone(arg)" class="ev__check">✓</span>
-          </div>
-        </template>
-      </FullCalendar>
+    <div v-if="preferencesReady" class="calendar-layout">
+      <section ref="grid" class="calendar-surface" aria-label="月历" @keydown="navigateGrid">
+        <FullCalendar ref="calendar" :options="calendarOptions">
+          <template #dayCellContent="{ date }">
+            <span>{{ date.getDate() }}</span>
+            <span class="day-dots" aria-hidden="true">
+              <i v-for="(item, i) in daysData[localDateKey(date)]?.slice(0, 3)"
+                :key="i" :style="{ backgroundColor: itemColor(item) }" />
+            </span>
+          </template>
+          <template #eventContent="arg">
+            <div class="ev" :class="'ev--' + (arg.event.extendedProps.item.status ?? 'event')"
+              :style="{ '--tag': itemColor(evItem(arg)) }" :title="arg.event.title">
+              <span v-if="arg.timeText" class="ev__time">{{ arg.timeText }}</span>
+              <span class="ev__title">{{ arg.event.title }}</span>
+              <span v-if="arg.event.extendedProps.item.status === 'completed'" aria-label="已完成">✓</span>
+            </div>
+          </template>
+        </FullCalendar>
+      </section>
+
+      <section id="day-agenda" class="agenda-surface" tabindex="-1" aria-labelledby="agenda-date">
+        <AgendaDate v-if="selectedDate" :date="selectedDate" :today="selectedDate === today" />
+        <DayAgenda
+          :key="selectedDate"
+          :date="selectedDate"
+          :items="selectedItems"
+          :loading="loading"
+          :error="loadFailed"
+          :busy="acting || loading || loadFailed"
+          :feedback="feedback"
+          :action-error="confirmation ? '' : actionError"
+          @retry="actionError = ''; reload()"
+          @create-event="openForm(null)"
+          @edit-event="openForm"
+          @delete-event="id => confirmAction('删除事件', () => deleteEvent(id))"
+          @checkin="(id, date) => runAction(() => checkinTask(id, date))"
+          @undo="(id, date) => confirmAction('撤销打卡', () => undoTask(id, date))"
+        />
+      </section>
     </div>
 
-    <DayDetailDrawer
-      :open="drawerOpen"
-      :date="selectedDate"
-      :items="selectedItems"
-      @close="drawerOpen = false"
-      @create-event="onCreateEvent"
-      @edit-event="onEditEvent"
-      @delete-event="onDeleteEvent"
-      @checkin="onCheckin"
-      @undo="onUndo"
-    />
-
-    <EventFormModal
-      :open="formOpen"
-      :date="selectedDate"
-      :editing="formEditing"
-      @close="formOpen = false"
-      @saved="reload"
-    />
+    <div v-else class="calendar-loading" role="status">正在准备日历…</div>
+    <EventFormModal :open="formOpen" :date="selectedDate" :editing="formEditing"
+      @close="formOpen = false" @saved="onSaved" />
+    <BaseModal :open="!!confirmation" :title="confirmation" :busy="acting"
+      @close="confirmation = ''; actionError = ''">
+      <p>{{ confirmation === '删除事件' ? '确定删除这个事件吗？' : '撤销后，这一天不能再次打卡。确定撤销吗？' }}</p>
+      <p v-if="actionError" role="alert" class="error-banner">{{ actionError }}</p>
+      <template #footer>
+        <button class="btn btn--ghost" :disabled="acting" @click="confirmation = ''; actionError = ''">取消</button>
+        <button class="btn btn--danger" :disabled="acting" @click="runAction(pendingAction)">
+          {{ acting ? "处理中…" : confirmation }}
+        </button>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
 <style scoped>
-.calendar-head {
+.calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 28vw, 368px);
+  align-items: start;
+  gap: clamp(16px, 1.8vw, 28px);
+}
+.calendar-surface, .agenda-surface, .calendar-loading {
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.agenda-surface {
+  position: sticky;
+  top: calc(var(--header-h) + 16px);
+  overflow: clip;
+  max-height: calc(100dvh - var(--header-h) - 40px);
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  flex-direction: column;
 }
-.calendar-h1 {
-  font-size: 22px;
-  font-weight: 700;
-}
+.agenda-surface > :first-child { flex: none; }
 .calendar-loading {
-  font-size: 13px;
+  display: grid;
+  min-height: 280px;
+  place-items: center;
   color: var(--color-text-muted);
 }
 .error-banner {
-  background: rgba(239, 68, 68, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  background: var(--color-danger-soft);
   color: var(--color-danger);
-  border: 1px solid var(--color-danger);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
   font-size: 14px;
 }
-
-/* custom event chip */
+.error-banner .btn { flex: none; }
+.calendar-surface {
+  padding: 0 clamp(12px, 1.5vw, 24px) clamp(12px, 1.5vw, 24px);
+}
+.calendar-surface :deep(.fc) {
+  --fc-border-color: var(--color-border);
+  --fc-page-bg-color: var(--color-surface);
+  --fc-neutral-bg-color: var(--color-surface-2);
+  --fc-today-bg-color: transparent;
+  --fc-button-text-color: var(--color-text);
+  --fc-button-bg-color: var(--color-surface);
+  --fc-button-border-color: var(--color-border);
+  --fc-button-hover-bg-color: var(--color-surface-2);
+  --fc-button-hover-border-color: var(--color-border);
+  --fc-button-active-bg-color: var(--color-primary-soft);
+  --fc-button-active-border-color: var(--color-primary);
+  color: var(--color-text);
+  font-size: 14px;
+}
+.calendar-surface :deep(.fc .fc-toolbar) {
+  margin: 0;
+  min-height: 80px;
+  gap: 4px;
+}
+.calendar-surface :deep(.fc .fc-toolbar-title) {
+  font-size: clamp(21px, 2vw, 26px);
+  letter-spacing: -.035em;
+  font-weight: 650;
+}
+.calendar-surface :deep(.fc .fc-button) {
+  border-radius: var(--radius-sm);
+  padding: 0;
+  box-shadow: none;
+  min-width: 36px;
+  height: 36px;
+  transition: background .15s;
+}
+.calendar-surface :deep(.fc .fc-button:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.calendar-surface :deep(.fc .fc-goToday-button) {
+  padding-inline: 15px;
+  color: var(--color-primary);
+  font-weight: 550;
+}
+.calendar-surface :deep(.fc .fc-button .fc-icon) { font-size: 18px; }
+.calendar-surface :deep(.fc .fc-scrollgrid) {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+.calendar-surface :deep(.fc .fc-scrollgrid tr > :last-child) { border-right: none; }
+.calendar-surface :deep(.fc .fc-scrollgrid-section:last-child > td),
+.calendar-surface :deep(.fc .fc-scrollgrid-sync-table tr:last-child > td) { border-bottom: none; }
+.calendar-surface :deep(.fc .fc-col-header-cell) {
+  background: var(--color-surface-2);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  padding-block: 9px;
+}
+.calendar-surface :deep(.fc .fc-daygrid-day) {
+  cursor: pointer;
+  transition: background-color .15s;
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.calendar-surface :deep(.fc .fc-daygrid-day:hover) { background: var(--color-surface-2); }
+.calendar-surface :deep(.fc .fc-daygrid-day[aria-selected=true]) {
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 1.5px var(--color-primary);
+}
+.calendar-surface :deep(.fc .fc-daygrid-day:focus-visible) {
+  outline: 2px dashed var(--color-text);
+  outline-offset: -4px;
+}
+.calendar-surface :deep(.fc .fc-daygrid-day-frame) {
+  min-height: clamp(84px, calc((100dvh - var(--header-h) - 236px) / 5), 128px);
+}
+.calendar-surface :deep(.fc .fc-daygrid-day-top) {
+  flex-direction: row;
+  padding: 7px 7px 3px;
+}
+.calendar-surface :deep(.fc .fc-daygrid-day-number) {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  border-radius: 50%;
+}
+.calendar-surface :deep(.fc .fc-day-other .fc-daygrid-day-top) { opacity: .48; }
+.calendar-surface :deep(.fc :is(.fc-day-sat, .fc-day-sun)) { color: var(--color-primary); }
+.calendar-surface :deep(.fc .fc-day-today .fc-daygrid-day-number) {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+.calendar-surface :deep(.fc .fc-daygrid-day-events) { margin-bottom: 5px; }
+.calendar-surface :deep(.fc .fc-daygrid-event) {
+  border: none;
+  border-radius: 5px;
+  margin-inline: 4px;
+  margin-top: 3px;
+}
+.calendar-surface :deep(.fc .fc-daygrid-more-link) {
+  margin-left: 6px;
+  color: var(--color-text-muted);
+}
+.calendar-surface :deep(.fc .fc-popover) {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+  color: var(--color-text);
+}
+.calendar-surface :deep(.fc .fc-popover-header) { padding: 8px; }
 .ev {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 4px;
+  padding: 3px 5px;
+  border-left: 3px solid var(--tag);
+  background: color-mix(in srgb, var(--tag) 15%, var(--color-surface-2));
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.4;
   overflow: hidden;
   cursor: pointer;
+  border-radius: 4px;
 }
-.ev__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+.ev:hover { background: color-mix(in srgb, var(--tag) 25%, var(--color-surface-2)); }
+.ev__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev__time { font-size: 11px; font-variant-numeric: tabular-nums; }
+.ev--done, .ev--completed, .ev--withdrawn { color: var(--color-text-muted); }
+.ev--withdrawn .ev__title { text-decoration: line-through; }
+.day-dots { display: none; }
+@media (max-width: 1000px) {
+  .ev__time { display: none; }
 }
-.ev__time {
-  font-size: 11px;
-  opacity: 0.85;
-  flex-shrink: 0;
+@media (max-width: 760px), (max-height: 530px) {
+  .agenda-surface { position: static; max-height: none; }
 }
-.ev__check {
-  font-weight: 700;
-}
-.ev--done {
-  opacity: 0.7;
-}
-.ev--withdrawn .ev__title {
-  text-decoration: line-through;
-  opacity: 0.55;
-}
-
-/* dark-theme FullCalendar via CSS variables */
-.calendar-wrap :deep(.fc) {
-  --fc-border-color: var(--color-border);
-  --fc-page-bg-color: var(--color-bg);
-  --fc-neutral-bg-color: var(--color-surface);
-  --fc-today-bg-color: rgba(79, 140, 255, 0.1);
-  --fc-button-text-color: var(--color-text);
-  --fc-button-bg-color: var(--color-surface-2);
-  --fc-button-border-color: var(--color-border);
-  --fc-button-hover-bg-color: var(--color-surface);
-  --fc-button-hover-border-color: var(--color-border);
-  --fc-button-active-bg-color: var(--color-primary);
-  --fc-button-active-border-color: var(--color-primary);
-  color: var(--color-text);
-}
-.calendar-wrap :deep(.fc .fc-col-header-cell-cushion),
-.calendar-wrap :deep(.fc .fc-daygrid-day-number) {
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-.calendar-wrap :deep(.fc .fc-toolbar-title) {
-  font-size: 18px;
-}
-.calendar-wrap :deep(.fc .fc-button) {
-  text-transform: none;
-  box-shadow: none;
-}
-.calendar-wrap :deep(.fc .fc-daygrid-event) {
-  border-radius: var(--radius-sm);
-  padding: 1px 0;
-}
-
-@media (max-width: 600px) {
-  .calendar-wrap :deep(.fc .fc-toolbar) {
-    flex-direction: column;
-    gap: var(--space-2);
+@media (max-width: 760px) {
+  .calendar-layout { grid-template-columns: minmax(0, 1fr); }
+  .agenda-surface { scroll-margin-top: calc(var(--header-h) + var(--space-3)); }
+  .calendar-surface { padding: 0 10px 10px; }
+  .calendar-surface :deep(.fc .fc-toolbar) { min-height: 66px; }
+  .calendar-surface :deep(.fc .fc-toolbar-title) { font-size: 20px; }
+  .calendar-surface :deep(.fc .fc-goToday-button) { padding-inline: 10px; }
+  .calendar-surface :deep(.fc .fc-button) { min-width: 38px; height: 38px; }
+  .calendar-surface :deep(.fc .fc-col-header-cell) { font-size: 12px; padding-block: 6px; }
+  .calendar-surface :deep(.fc .fc-daygrid-day-frame) { min-height: clamp(52px, 14.5vw, 72px); }
+  .calendar-surface :deep(.fc .fc-daygrid-day-top) {
+    padding: 0;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
   }
+  .calendar-surface :deep(.fc .fc-daygrid-day-number) { margin-bottom: 8px; }
+  .calendar-surface :deep(.fc .fc-daygrid-day-events) { display: none; }
+  .day-dots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(50% + 13px);
+    display: flex;
+    gap: 3px;
+    justify-content: center;
+  }
+  .day-dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--color-border);
+  }
+  .error-banner { align-items: flex-start; flex-direction: column; }
 }
 </style>
