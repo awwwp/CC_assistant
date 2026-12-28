@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from "vue";
+import { Check } from "@lucide/vue";
 
 import BaseModal from "./BaseModal.vue";
 import { createEvent, updateEvent } from "@/api/events";
@@ -111,6 +112,15 @@ function isValidDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+function clearValidation(event: Event) {
+  const target = event.target as HTMLInputElement;
+  if (target.id === invalidField.value || target.type === "checkbox" ||
+    (invalidField.value === "event-end-time" && target.id === "event-start-time")) {
+    invalidField.value = "";
+    error.value = "";
+  }
+}
+
 function invalid(id: string, message: string) {
   invalidField.value = id;
   error.value = message;
@@ -164,16 +174,17 @@ async function submit(): Promise<void> {
   <BaseModal
     :open="open"
     :title="editing ? '编辑事件' : '新建事件'"
-    :busy="saving"
+    wide :busy="saving"
     @close="$emit('close')"
   >
-    <form id="event-form" ref="eventForm" novalidate @submit.prevent="submit">
-      <p v-if="error" id="event-error" role="alert" class="form-error" tabindex="-1">{{ error }}</p>
+    <form id="event-form" ref="eventForm" novalidate @input="clearValidation" @submit.prevent="submit">
+      <p v-if="error && !invalidField" id="event-error" role="alert" class="form-error" tabindex="-1">{{ error }}</p>
       <div class="field">
         <label class="field__label" for="event-title">标题</label>
-        <input id="event-title" v-model="form.title" class="input" placeholder="例如：去看牙医"
+        <input id="event-title" v-model="form.title" class="input" placeholder="给这件事起个名字"
           required maxlength="200" :disabled="saving" :aria-invalid="invalidField === 'event-title'"
           :aria-describedby="invalidField === 'event-title' ? 'event-error' : undefined" />
+        <span v-if="invalidField === 'event-title'" id="event-error" role="alert" class="input-error">{{ error }}</span>
       </div>
 
       <div class="date-row">
@@ -182,10 +193,11 @@ async function submit(): Promise<void> {
           <input id="event-date" v-model="form.date" type="date" class="input" required max="9999-12-31"
             :disabled="saving" :aria-invalid="invalidField === 'event-date'"
             :aria-describedby="invalidField === 'event-date' ? 'event-error' : undefined" />
+          <span v-if="invalidField === 'event-date'" id="event-error" role="alert" class="input-error">{{ error }}</span>
         </div>
         <label class="check-row">
-          <input v-model="form.isAllDay" type="checkbox" :disabled="saving" />
-          全天
+          <input v-model="form.isAllDay" class="sr-only" type="checkbox" :disabled="saving" />
+          <span class="toggle-track" aria-hidden="true" />全天
         </label>
       </div>
       <p v-if="spanEnd" class="span-end">跨日事件，结束日期为 {{ spanEnd }}。</p>
@@ -196,23 +208,25 @@ async function submit(): Promise<void> {
           <input id="event-start-time" v-model="form.startTime" type="time" class="input"
             required :disabled="saving" :aria-invalid="invalidField === 'event-start-time'"
             :aria-describedby="invalidField === 'event-start-time' ? 'event-error' : undefined" />
+          <span v-if="invalidField === 'event-start-time'" id="event-error" role="alert" class="input-error">{{ error }}</span>
         </div>
         <div class="field">
-          <label class="field__label" for="event-end-time">结束时间（可选）</label>
+          <label class="field__label" for="event-end-time">结束时间 <small>可选</small></label>
           <input id="event-end-time" v-model="form.endTime" type="time" class="input"
             :disabled="saving" :aria-invalid="invalidField === 'event-end-time'"
             :aria-describedby="invalidField === 'event-end-time' ? 'event-error' : undefined" />
+          <span v-if="invalidField === 'event-end-time'" id="event-error" role="alert" class="input-error">{{ error }}</span>
         </div>
       </div>
 
       <div class="field">
-        <label class="field__label" for="event-description">备注（可选）</label>
+        <label class="field__label" for="event-description">备注 <small>可选</small></label>
         <textarea id="event-description" v-model="form.description" class="textarea" rows="2"
-          maxlength="10000" :disabled="saving" />
+          placeholder="地点、提醒或其他细节" maxlength="10000" :disabled="saving" />
       </div>
 
       <div class="field tag-field" role="group" aria-labelledby="event-tags">
-        <span id="event-tags" class="field__label">标签（可多选）</span>
+        <span id="event-tags" class="field__label">标签 <small>可多选</small></span>
         <p v-if="tagsStore.loading" class="tag-state" role="status">正在加载标签…</p>
         <div v-else-if="tagsStore.error || !tagsStore.loaded" class="tag-state tag-state--error" role="alert">
           <span>标签加载失败{{ editing ? "，原标签将保留" : "" }}。</span>
@@ -231,10 +245,7 @@ async function submit(): Promise<void> {
           >
             <span class="tag-dot" aria-hidden="true" :style="{ backgroundColor: tag.color }" />
             <span class="tag-name">{{ tag.name }}</span>
-            <svg v-if="form.tagIds.includes(tag.id)" aria-hidden="true" width="14" height="14"
-              viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="m3 8 3 3 7-7" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+            <Check v-if="form.tagIds.includes(tag.id)" aria-hidden="true" :size="14" />
           </button>
         </div>
       </div>
@@ -243,7 +254,7 @@ async function submit(): Promise<void> {
     <template #footer>
       <button type="button" class="btn btn--ghost" :disabled="saving" @click="$emit('close')">取消</button>
       <button type="submit" form="event-form" class="btn btn--primary" :disabled="saving">
-        {{ saving ? "保存中…" : "保存" }}
+        {{ saving ? "保存中…" : editing ? "保存修改" : "保存事件" }}
       </button>
     </template>
   </BaseModal>
@@ -259,7 +270,12 @@ async function submit(): Promise<void> {
   font-size: 13px;
   color: var(--color-text-muted);
 }
-.form-error, .tag-state--error { color: var(--color-danger); }
+.form-error, .tag-state--error, .input-error { color: var(--color-danger); }
+.input-error, .field__label small { font-size: 12px; }
+.field__label small { margin-left: 4px; color: var(--color-text-muted); font-weight: 400; }
+#event-title { font-weight: 550; font-size: 17px; min-height: 48px; }
+#event-title::placeholder { font-weight: 400; }
+.input::placeholder, .textarea::placeholder { color: var(--color-text-subtle); }
 .input[aria-invalid="true"] { border-color: var(--color-danger); }
 .form-error, .date-row, .span-end { margin-bottom: var(--space-4); }
 .date-row {
@@ -268,8 +284,26 @@ async function submit(): Promise<void> {
   gap: var(--space-4);
 }
 .date-row .field { flex: 1; min-width: 0; margin: 0; }
-.check-row { flex: none; min-height: 40px; }
-.check-row input { width: 16px; height: 16px; }
+.check-row { flex: none; min-height: 44px; cursor: pointer; }
+.toggle-track {
+  width: 34px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+  padding: 3px;
+}
+.toggle-track::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: var(--color-surface);
+  border-radius: 50%;
+  transition: transform .16s;
+}
+.check-row input:checked + span { background: var(--color-primary); }
+.check-row input:checked + span::before { transform: translateX(14px); }
+.check-row input:focus-visible + span { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .span-end { margin-top: calc(-1 * var(--space-2)); }
 .tag-field { margin-bottom: 0; }
 .tag-pick, .tag-state--error {
@@ -283,11 +317,11 @@ async function submit(): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 44px;
   max-width: 100%;
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   color: var(--color-text);
   font-size: 13px;
   text-align: start;
@@ -309,10 +343,12 @@ async function submit(): Promise<void> {
 }
 .tag-name { min-width: 0; overflow-wrap: anywhere; }
 
-@media (max-width: 600px) {
-  .check-row, .tag-opt { min-height: 44px; }
-}
 @media (max-width: 420px) {
+  .form-row { gap: 8px; }
+  .form-row .input { padding-inline: 6px; }
+  .tag-opt { padding-inline: 10px; }
+}
+@media (max-width: 349px) {
   .form-row { flex-direction: column; gap: 0; }
   .date-row { gap: var(--space-2); }
 }

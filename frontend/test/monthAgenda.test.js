@@ -54,3 +54,14 @@ describe("month agenda indexing", () => {
 test("date keys follow the visible local cell date", () => {
   expect(localDateKey(new Date(2026, 11, 26, 0, 0, 0))).toBe("2026-12-26");
 });
+
+
+test("the agenda merges events and tasks by time after continuing and all-day items", () => {
+  const date = "2026-12-26";
+  const evening = event(1, date + "T18:00:00");
+  const early = { ...task(date), time_of_day: "07:00:00" };
+  const continuing = event(2, "2026-12-25T23:00:00", date + "T09:00:00");
+  const allDay = { ...event(3, date + "T00:00:00"), is_all_day: true };
+  const result = monthAgenda({ [date]: [evening, early, continuing, allDay] }, date, date);
+  expect(result.byDay[date]).toEqual([continuing, allDay, early, evening]);
+});

@@ -6,8 +6,9 @@ const openDialogs: string[] = [];
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
+import { TriangleAlert, X } from "@lucide/vue";
 
-const props = defineProps<{ open: boolean; title: string; busy?: boolean }>();
+const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; danger?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const titleId = `modal-title-${++nextModalId}`;
@@ -123,14 +124,14 @@ watch(() => props.busy, () => {
         :aria-labelledby="titleId"
       >
         <div class="modal-overlay" @click="requestClose" />
-        <div ref="modalCard" class="modal-card" tabindex="-1">
+        <div ref="modalCard" class="modal-card" :class="{ wide, danger }" tabindex="-1">
           <header class="modal-header">
-            <h2 :id="titleId" class="modal-title">{{ title }}</h2>
+            <h2 :id="titleId" class="modal-title">
+              <TriangleAlert v-if="danger" aria-hidden="true" :size="21" />
+              {{ title }}
+            </h2>
             <button type="button" class="modal-close" aria-label="关闭" :disabled="busy" @click="requestClose">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor"
-                stroke-linecap="round" stroke-width="1.8">
-                <path d="M6 6l12 12M6 18 18 6" />
-              </svg>
+              <X aria-hidden="true" :size="18" />
             </button>
           </header>
           <div class="modal-body">
@@ -176,9 +177,13 @@ watch(() => props.busy, () => {
   flex-direction: column;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-dialog);
+  overflow: clip;
   box-shadow: var(--shadow-2);
 }
+.modal-card.wide { width: min(600px, 100%); }
+.modal-card.danger { width: min(424px, 100%); }
+.danger .modal-title svg { color: var(--color-danger); }
 .modal-header, .modal-footer {
   display: flex;
   align-items: center;
@@ -191,14 +196,18 @@ watch(() => props.busy, () => {
   border-bottom: 1px solid var(--color-border);
 }
 .modal-title {
-  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .modal-close {
   color: var(--color-text-muted);
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -221,9 +230,12 @@ watch(() => props.busy, () => {
 .modal-footer {
   justify-content: flex-end;
   flex-wrap: wrap;
+  background: color-mix(in srgb, var(--color-surface-2) 50%, var(--color-surface));
   border-top: 1px solid var(--color-border);
 }
 
+.modal-footer :slotted(button) { min-width: 84px; }
+.modal-leave-active { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .modal-enter-active,
   .modal-leave-active {
@@ -245,7 +257,11 @@ watch(() => props.busy, () => {
 
 @media (max-width: 560px) {
   .modal-header, .modal-footer { padding: var(--space-2) var(--space-4); }
-  .modal-close { width: 44px; height: 44px; }
+  .modal-root { align-items: flex-end; padding: max(8px, env(safe-area-inset-top)) 0 0; }
+  .modal-card { border-radius: var(--radius-dialog) var(--radius-dialog) 0 0; max-height: 100%; }
+  .modal-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .modal-footer :slotted(button) { flex: 1; }
+  .modal-title { font-size: 17px; }
   .modal-body { padding: var(--space-4); }
 }
 </style>

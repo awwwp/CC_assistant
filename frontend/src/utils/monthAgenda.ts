@@ -26,9 +26,9 @@ function lastDay(item: EventCalendarItem) {
   return day.toISOString().slice(0, 10);
 }
 
-function sortKey(item: CalendarItem) {
-  if (item.type === "task") return "1" + (item.time_of_day ?? "24:00");
-  return "0" + (item.is_all_day ? "00:00" : item.start_at.slice(11, 16));
+function sortKey(item: CalendarItem, date: string) {
+  if (item.type === "task") return item.time_of_day?.slice(0, 5) ?? "";
+  return item.is_all_day || item.start_at.slice(0, 10) < date ? "" : item.start_at.slice(11, 16);
 }
 
 // The API places each span only once, sometimes under the first visible day.
@@ -56,6 +56,8 @@ export function monthAgenda(days: CalendarResponse["days"], start: string, end: 
     }
     items.push(item);
   }
-  for (const list of Object.values(byDay)) list.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  for (const [date, list] of Object.entries(byDay)) {
+    list.sort((a, b) => sortKey(a, date).localeCompare(sortKey(b, date)));
+  }
   return { items, byDay };
 }

@@ -30,7 +30,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 
 <template>
   <header class="scene" @pointermove="follow" @pointerleave="reset" @pointercancel="reset">
-    <svg aria-hidden="true" viewBox="0 0 360 158" preserveAspectRatio="xMidYMid slice">
+    <svg aria-hidden="true" viewBox="0 0 360 158" preserveAspectRatio="none">
       <defs>
         <linearGradient id="sky" x1=".2" y1="0" x2=".7" y2="1">
           <stop stop-color="var(--sky-top)" />
@@ -81,8 +81,9 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
       </g>
     </svg>
     <h2 id="agenda-date" aria-live="polite" aria-atomic="true">
-      <time :datetime="date">{{ selected.getMonth() + 1 }}月{{ selected.getDate() }}日</time>
-      <span>{{ weekday }}{{ today ? " · 今天" : "" }}</span>
+      <time :key="date" :datetime="date">{{ selected.getMonth() + 1 }}月{{ selected.getDate() }}日
+        <span>{{ weekday }}{{ today ? " · 今天" : "" }}</span>
+      </time>
     </h2>
   </header>
 </template>
@@ -102,7 +103,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: clamp(144px, 12vw, 168px);
+  height: clamp(124px, 10.75vw, 156px);
   background: var(--sky-top);
   color: #fff;
 }
@@ -120,9 +121,10 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
   color: #193f40;
 }
 svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
-h2 { padding: 22px 24px; font-weight: 500; }
-time { display: block; font-size: 28px; font-weight: 650; letter-spacing: -.04em; }
-h2 span { font-size: 14px; }
+h2 { padding: 16px 20px; font-weight: 500; }
+time { display: block; font-size: 28px; font-weight: 650; letter-spacing: -.04em; animation: date-in .2s ease-out; }
+h2 span { display: block; font-size: 14px; letter-spacing: normal; font-weight: 500; }
+@keyframes date-in { from { opacity: .4; transform: translateX(-6px); } }
 .birds, :root[data-theme="light"] .stars { display: none; }
 :root[data-theme="light"] .birds { display: inline; }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -137,11 +139,10 @@ h2 span { font-size: 14px; }
     transform: perspective(500px) rotateY(calc(var(--x, 0) * 6deg))
       translate(calc(var(--x, 0) * 18px), calc(var(--y, 0) * 8px));
   }
-  .stars { animation: glimmer 4s ease-in-out infinite alternate; }
-  @keyframes glimmer { to { opacity: .48; } }
+
 }
 @media (max-width: 760px) {
-  .scene { height: clamp(138px, 38vw, 194px); }
+  .scene { height: clamp(128px, 36vw, 184px); }
   h2 { padding: 15px 20px; }
 }
 </style>

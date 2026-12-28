@@ -32,7 +32,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function openCalendar() {
+async function openCalendar(initialStatus = "pending") {
+  api.get.mockResolvedValue(calendarResponse(initialStatus));
   const page = mount(CalendarView, {
     attachTo: document.body, global: { plugins: [createPinia()] },
   });
@@ -107,6 +108,36 @@ test("a check-in error already shown on one date clears on switching to another"
   await changeDay(page, "ArrowRight");
   expect(page.find(".agenda .failed").exists()).toBe(false);
   expect(page.get(".agenda .empty").text()).toContain("没有安排");
+});
+
+test("a lost check-in response is resolved from the exact refreshed occurrence without retrying the write", async () => {
+  const page = await openCalendar();
+  api.post.mockImplementationOnce(async () => {
+    api.get.mockResolvedValue(calendarResponse("completed"));
+    throw new Error("response lost after commit");
+  });
+  await page.get(".item__actions button").trigger("click");
+  await flushPromises();
+  expect(api.post).toHaveBeenCalledTimes(1);
+  expect(page.get(".item .badge").text()).toBe("已完成");
+  expect(page.get(".agenda .success").text()).toContain("日历状态已核对");
+  expect(page.find(".agenda .failed").exists()).toBe(false);
+});
+
+test("a lost undo response is resolved before closing its confirmation dialog", async () => {
+  const page = await openCalendar("completed");
+  await page.get(".item__actions button").trigger("click");
+  expect(dialog().text()).toContain("撤销后，这一天不能再次打卡");
+  api.post.mockImplementationOnce(async () => {
+    api.get.mockResolvedValue(calendarResponse("withdrawn"));
+    throw new Error("response lost after commit");
+  });
+  await dialog().get(".modal-footer .btn--danger").trigger("click");
+  await flushPromises();
+  expect(api.post).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(page.get(".item .badge").text()).toBe("已撤销");
+  expect(page.get(".agenda .success").text()).toContain("日历状态已核对");
 });
 
 test("a failed calendar read can retry the same month without reporting an empty day", async () => {

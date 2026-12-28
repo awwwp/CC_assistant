@@ -1,150 +1,221 @@
 <script setup lang="ts">
+import { ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import { CalendarDays, LayoutDashboard, Moon, Settings2, Sun, Tags } from "@lucide/vue";
 import { useTheme } from "@/composables/useTheme";
 
 const navLinks = [
-  { to: "/", label: "日历", icon: "M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4m10-4v4M3 10h18M7 15h3" },
-  { to: "/tags", label: "标签", icon: "M3 5v7l9 9a1.5 1.5 0 0 0 2 0l7-7a1.5 1.5 0 0 0 0-2l-9-9H5a2 2 0 0 0-2 2ZM8 7a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" },
-  { to: "/settings", label: "设置", icon: "M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0m7 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0" },
+  { to: "/", label: "首页", icon: LayoutDashboard },
+  { to: "/calendar", label: "日历", icon: CalendarDays },
+  { to: "/tags", label: "标签", icon: Tags },
+  { to: "/settings", label: "设置", icon: Settings2 },
 ];
 const { theme, toggleTheme } = useTheme();
+
+const route = useRoute();
+const main = ref<HTMLElement>();
+watch(() => route.path, (path, previous) => {
+  const title = navLinks.find(link => link.to === path)?.label;
+  document.title = title ? title + " · CC Assistant" : "CC Assistant";
+  if (previous !== undefined) {
+    window.scrollTo(0, 0);
+    main.value?.focus({ preventScroll: true });
+  }
+}, { immediate: true, flush: "post" });
 </script>
 
 <template>
   <div class="app-shell">
+    <a class="skip" href="#main">跳到正文</a>
     <header class="app-header">
-      <div class="app-header__inner">
-        <RouterLink to="/" class="app-brand" aria-label="CC Assistant，返回日历">
-          <svg aria-hidden="true" viewBox="0 0 36 36" fill="none" width="34" height="34">
-            <rect x="2" y="4" width="32" height="30" rx="9" fill="var(--color-primary)" />
-            <path d="M10 24l6-8 4 5 3-4 4 7Z" fill="var(--color-primary-contrast)" />
-            <circle cx="24.5" cy="12" r="2.2" fill="var(--color-primary-contrast)" />
-            <path d="M11 3v5m14-5v5" stroke="var(--color-surface)" stroke-width="3" stroke-linecap="round" />
-          </svg>
-          <span>CC Assistant</span>
+      <RouterLink to="/" class="app-brand" aria-label="CC Assistant，返回首页">
+        <svg aria-hidden="true" viewBox="0 0 36 36" fill="none" width="36" height="36">
+          <rect x="1" y="1" width="34" height="34" rx="11" fill="var(--color-primary)" />
+          <g stroke="var(--color-primary-contrast)" stroke-width="3.1" stroke-linecap="round">
+            <path d="M17 10a8 8 0 1 0 0 16" />
+            <path d="M26.5 10a8 8 0 1 0 0 16" />
+          </g>
+          <circle cx="25.5" cy="18" r="2" fill="var(--color-primary-contrast)" />
+        </svg>
+        <span>CC Assistant</span>
+      </RouterLink>
+      <nav class="app-nav" aria-label="主导航">
+        <span class="nav-caption" aria-hidden="true">工作区</span>
+        <RouterLink v-for="link in navLinks" :key="link.to" :to="link.to" class="app-nav__link">
+          <component :is="link.icon" :size="20" aria-hidden="true" />
+          {{ link.label }}
         </RouterLink>
-        <nav class="app-nav" aria-label="主导航">
-          <RouterLink v-for="link in navLinks" :key="link.to" :to="link.to" class="app-nav__link">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path :d="link.icon" />
-            </svg>
-            {{ link.label }}
-          </RouterLink>
-        </nav>
+      </nav>
+      <div class="appearance">
         <button type="button" class="theme-toggle"
           :aria-label="theme === 'dark' ? '切换到浅色主题' : '切换到暗色主题'"
           :title="theme === 'dark' ? '切换到浅色主题' : '切换到暗色主题'"
           @click="toggleTheme">
-          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <g v-if="theme === 'dark'">
-              <circle cx="12" cy="12" r="4.2" />
-              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
-            </g>
-            <path v-else d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />
-          </svg>
-          <span>{{ theme === "dark" ? "浅色" : "暗色" }}</span>
+          <component :is="theme === 'dark' ? Moon : Sun" :size="20" aria-hidden="true" />
+          <span>{{ theme === "dark" ? "暗色" : "浅色" }}模式</span>
+          <i class="switch" aria-hidden="true" />
         </button>
+        <p>仅保存在当前浏览器</p>
       </div>
     </header>
-    <main class="app-main">
+    <main id="main" ref="main" class="app-main" tabindex="-1">
       <RouterView />
     </main>
   </div>
 </template>
 
 <style scoped>
-.app-shell {
-  min-height: 100%;
-  background:
-    radial-gradient(ellipse at 10% 0, var(--color-decoration-1), transparent 48%),
-    radial-gradient(ellipse at 95% 45%, var(--color-decoration-2), transparent 55%);
+.app-shell { min-height: 100%; padding-left: var(--rail); }
+.skip {
+  position: fixed;
+  inset: 8px auto auto 8px;
+  padding: 10px 18px;
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  z-index: 20;
 }
+.skip:not(:focus) { transform: translateY(-160%); }
 .app-header {
-  height: var(--header-h);
-  border-bottom: 1px solid var(--color-border);
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  backdrop-filter: blur(16px);
-  position: sticky;
-  top: 0;
+  position: fixed;
+  inset: 0 auto 0 0;
   z-index: 10;
+  width: var(--rail);
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding: 32px 16px 24px;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  overflow-y: auto;
 }
-.app-header__inner, .app-main {
-  width: 100%;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding-inline: var(--gutter);
-}
-.app-header__inner {
-  height: 100%;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: var(--space-3);
-}
-.app-brand, .app-nav, .app-nav__link, .theme-toggle {
+.app-brand, .app-nav__link, .theme-toggle {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 12px;
+  min-height: 46px;
+  padding-inline: 14px;
+  white-space: nowrap;
 }
 .app-brand {
-  justify-self: start;
-  font-weight: 650;
+  padding-inline: 8px;
+  gap: 10px;
   font-size: 19px;
-  letter-spacing: -0.6px;
-  white-space: nowrap;
+  letter-spacing: -.65px;
+  font-weight: 650;
 }
-.app-nav { height: 100%; }
-.app-nav__link, .theme-toggle {
+.app-nav { display: grid; gap: 6px; }
+.nav-caption, .appearance p {
   color: var(--color-text-muted);
-  font-size: 14px;
-  white-space: nowrap;
-  transition: color .16s, background .16s;
+  font-size: 12px;
+  padding: 0 14px;
 }
-.app-nav__link {
+.nav-caption { margin-bottom: 6px; letter-spacing: .1em; }
+.app-nav__link, .theme-toggle {
   position: relative;
-  height: 100%;
-  padding-inline: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 15px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  transition: color .16s, background-color .16s;
 }
-.app-nav__link::after {
+.app-nav__link:hover, .theme-toggle:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+.app-nav__link.router-link-exact-active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.app-nav__link.router-link-exact-active::after {
   content: "";
   position: absolute;
-  inset: auto 12px -1px;
-  height: 3px;
-  border-radius: 2px 2px 0 0;
+  right: 16px;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.appearance {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+.theme-toggle { width: 100%; font-size: 14px; color: var(--color-text); }
+.switch {
+  margin-left: auto;
+  width: 32px;
+  height: 19px;
+  padding: 3px;
+  border-radius: 10px;
   background: var(--color-primary);
-  transform: scaleX(0);
-  transition: transform .2s ease-out;
 }
-.app-nav__link:hover, .theme-toggle:hover { color: var(--color-text); }
-.app-nav__link.router-link-exact-active { color: var(--color-primary); font-weight: 600; }
-.app-nav__link.router-link-exact-active::after { transform: scaleX(1); }
-.theme-toggle {
-  justify-self: end;
-  min-height: 36px;
-  padding-inline: 13px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  font-size: 13px;
+.switch::before {
+  content: "";
+  display: block;
+  background: var(--color-primary-contrast);
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  transform: translateX(13px);
+  transition: transform .18s ease;
 }
-.theme-toggle:hover { background: var(--color-surface-2); }
-.theme-toggle svg { transition: transform .3s ease; }
+:root[data-theme="light"] .switch { background: var(--color-text-muted); }
+:root[data-theme="light"] .switch::before { transform: none; }
+.theme-toggle svg { transition: transform .18s ease; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .theme-toggle:hover svg { transform: rotate(25deg); }
+  .theme-toggle:hover svg { transform: rotate(20deg); }
 }
-.app-main { padding-block: clamp(20px, 3.8vh, 42px) 40px; }
+.app-main {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding: 0 var(--gutter) 32px;
+  outline: none;
+}
+@media (max-width: 1023px) {
+  .app-header { padding-inline: 10px; }
+  .app-brand, .theme-toggle { justify-content: center; padding-inline: 0; }
+  .app-brand span, .theme-toggle span, .appearance p, .switch, .nav-caption { display: none; }
+  .app-nav__link {
+    flex-direction: column;
+    justify-content: center;
+    font-size: 12px;
+    min-height: 58px;
+    gap: 3px;
+    padding-inline: 0;
+  }
+  .app-nav__link.router-link-exact-active::after { display: none; }
+}
 @media (max-width: 760px) {
-  .app-header__inner { gap: 4px; }
-  .app-brand span, .theme-toggle span { display: none; }
-  .app-brand, .theme-toggle { width: 40px; height: 40px; justify-content: center; padding: 0; }
-  .theme-toggle { border: 0; }
-  .app-nav { gap: 0; }
-  .app-nav__link { gap: 5px; padding-inline: clamp(7px, 2.6vw, 16px); }
-  .app-nav__link::after { inset-inline: 8px; }
-  .app-main { padding-block: 16px max(24px, env(safe-area-inset-bottom)); }
-}
-@media (max-width: 350px) {
-  .app-nav__link svg { display: none; }
-  .app-nav__link { padding-inline: 14px; }
+  .app-header {
+    position: sticky;
+    inset: 0 0 auto;
+    width: 100%;
+    height: calc(var(--header-h) + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--gutter) 0;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    overflow: visible;
+  }
+  .app-brand { font-size: 17px; }
+  .app-brand svg { width: 30px; }
+  .app-brand span { display: inline; }
+  .appearance { padding: 0; margin: 0; border: 0; }
+  .theme-toggle { width: 44px; }
+  .app-nav {
+    position: fixed;
+    inset: auto 0 0;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    padding: 6px var(--gutter) calc(6px + env(safe-area-inset-bottom));
+  }
+  .app-nav__link { min-height: 52px; }
+  .app-main { padding-bottom: calc(var(--bottom-nav) + 20px); }
 }
 </style>

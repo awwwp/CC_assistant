@@ -4,28 +4,32 @@
 :root,
 :root[data-theme="dark"] {
   /* color — dark theme */
-  --color-bg: #10161b;
-  --color-surface: #192127;
-  --color-surface-2: #212c33;
-  --color-border: #303c42;
-  --color-text: #eef4f3;
-  --color-text-muted: #acbbbf;
-  --color-text-subtle: #8b9ea4;
+  --color-bg: #0e1317;
+  --color-surface: #151d22;
+  --color-surface-2: #1b272d;
+  --color-border: #2a353a;
+  --color-border-soft: rgba(157, 171, 167, 0.16);
+  --color-text: #ecf1ef;
+  --color-text-muted: #9daba7;
+  --color-text-subtle: #91a49f;
 
-  --color-primary: #5dd6bf;
-  --color-primary-hover: #78e2cc;
+  --color-primary: #72d6bf;
+  --color-primary-hover: #8fe4d2;
   --color-primary-contrast: #071b17;
   --color-primary-soft: rgba(93, 214, 191, 0.12);
   --color-primary-border: rgba(93, 214, 191, 0.34);
   --color-primary-glow: rgba(93, 214, 191, 0.38);
   --color-success: #76d8ae;
-  --color-danger: #ff9594;
+  --color-danger: #f09a91;
   --color-warning: #f9be68;
+  --color-amber: #f1ac68;
+  --color-amber-soft: rgba(241, 172, 104, 0.12);
+  --macro-carb: #77c9bc;
+  --macro-protein: #a99be8;
+  --macro-fat: #e9a46f;
   --color-danger-soft: rgba(239, 68, 68, 0.12);
   --color-success-soft: rgba(34, 197, 94, 0.12);
   --color-warning-soft: rgba(245, 158, 11, 0.14);
-  --color-decoration-1: rgba(93, 214, 191, 0.055);
-  --color-decoration-2: rgba(94, 122, 255, 0.045);
   --color-overlay: rgba(3, 5, 10, 0.68);
 
   /* spacing scale */
@@ -40,7 +44,8 @@
   /* radius */
   --radius-sm: 9px;
   --radius-md: 12px;
-  --radius-lg: 18px;
+  --radius-lg: 14px;
+  --radius-dialog: 18px;
   --radius-full: 999px;
 
   /* typography */
@@ -49,45 +54,61 @@
   --font-mono: "SF Mono", "Cascadia Code", Consolas, monospace;
 
   /* elevation */
-  --shadow-1: 0 5px 20px rgba(0, 0, 0, 0.09);
+  --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.08);
   --shadow-2: 0 16px 52px rgba(0, 0, 0, 0.32);
 
   /* layout */
-  --header-h: 68px;
-  --content-max: 1360px;
-  --gutter: clamp(20px, 3.6vw, 52px);
+  --rail: 224px;
+  --header-h: 0px;
+  --bottom-nav: 0px;
+  --content-max: 1440px;
+  --gutter: clamp(24px, 2.85vw, 48px);
+  --surface-padding: clamp(16px, 1.55vw, 24px);
+  --surface-gap: clamp(12px, 1.35vw, 20px);
 }
 
 :root[data-theme="light"] {
   /* color — warm paper light theme */
-  --color-bg: #f5f7f4;
-  --color-surface: #fffffc;
-  --color-surface-2: #f1f5f2;
-  --color-border: #dde5df;
-  --color-text: #1d2a28;
-  --color-text-muted: #586863;
-  --color-text-subtle: #667570;
+  --color-bg: #f5f4ee;
+  --color-surface: #fffdf8;
+  --color-surface-2: #f0efe8;
+  --color-border: #e2e0d7;
+  --color-border-soft: rgba(98, 108, 102, 0.17);
+  --color-text: #202824;
+  --color-text-muted: #626c66;
+  --color-text-subtle: #636c67;
 
-  --color-primary: #087666;
+  --color-primary: #087a68;
   --color-primary-hover: #075f51;
   --color-primary-contrast: #ffffff;
   --color-primary-soft: rgba(23, 142, 123, 0.11);
   --color-primary-border: rgba(23, 142, 123, 0.32);
   --color-primary-glow: rgba(23, 142, 123, 0.26);
   --color-success: #15803d;
-  --color-danger: #c2413c;
+  --color-danger: #b74436;
   --color-warning: #b45309;
+  --color-amber: #a95820;
+  --color-amber-soft: rgba(169, 88, 32, 0.09);
+  --macro-carb: #278b7d;
+  --macro-protein: #735bb1;
+  --macro-fat: #bc612d;
   --color-danger-soft: rgba(194, 65, 60, 0.1);
   --color-success-soft: rgba(21, 128, 61, 0.1);
   --color-warning-soft: rgba(180, 83, 9, 0.12);
-  --color-decoration-1: rgba(23, 142, 123, 0.08);
-  --color-decoration-2: rgba(94, 122, 255, 0.07);
   --color-overlay: rgba(25, 35, 32, 0.42);
 
-  --shadow-1: 0 6px 24px rgba(40, 55, 49, 0.05);
+  --shadow-1: 0 2px 6px rgba(40, 55, 49, 0.035);
   --shadow-2: 0 18px 48px rgba(40, 55, 49, 0.16);
 }
 
+@media (min-width: 761px) and (max-width: 1023px) {
+  :root[data-theme] { --rail: 80px; --gutter: 18px; }
+}
 @media (max-width: 760px) {
-  :root[data-theme] { --header-h: 58px; --gutter: 12px; }
+  :root[data-theme] {
+    --rail: 0px;
+    --header-h: 56px;
+    --bottom-nav: calc(65px + env(safe-area-inset-bottom));
+    --gutter: clamp(12px, 3.8vw, 24px);
+  }
 }

@@ -17,6 +17,8 @@ body,
 html {
   background: var(--color-bg);
   color-scheme: dark;
+  scroll-padding-block: calc(var(--header-h) + env(safe-area-inset-top) + 8px) calc(var(--bottom-nav) + 8px);
+  scrollbar-color: var(--color-border) transparent;
   transition: background-color 0.2s ease;
 }
 html[data-theme="light"] {
@@ -30,8 +32,11 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
+
+html:has(.modal-root) { overflow: hidden; }
 
 a {
   color: inherit;
